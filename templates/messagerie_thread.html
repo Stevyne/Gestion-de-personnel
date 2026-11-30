@@ -61,7 +61,7 @@
 
       {% for m in messages %}
       {% set own = (m.sender_id == user_id) %}
-      <article class="msg-row {% if own %}is-own{% endif %}" data-message-id="{{ m.id }}">
+      <article data-snapshot-key="{{ m.id|default(loop.index) }}" data-snapshot-record class="msg-row {% if own %}is-own{% endif %}" data-message-id="{{ m.id }}">
         {% if not own %}
         <span class="msg-avatar msg-avatar--message" title="{{ m.sender_username }}">
           {% if m.sender_photo %}<img src="{{ url_for('auth.avatar_image', filename=m.sender_photo) }}" alt="">

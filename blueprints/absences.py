@@ -2,6 +2,8 @@
 
 from urllib.parse import urlencode
 
+from services.prechargement_contexte import taille_prechargement
+
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from services.common import TYPES_CONGE, TYPE_CONGE_AUCUN, TYPE_CONGE_DEFAUT
@@ -51,7 +53,7 @@ def creer_blueprint_absences(deps):
         date_fin = request.args.get('date_fin', '').strip()
         statut = request.args.get('statut', '').strip()
         page = max(1, request.args.get('page', 1, type=int))
-        per_page = 10
+        per_page = taille_prechargement(10)
 
         est_employe = session.get('role') == 'employe'
         mon_employe_id = None

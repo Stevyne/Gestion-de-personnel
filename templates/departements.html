@@ -27,7 +27,7 @@
             </thead>
             <tbody>
                 {% for dept in departements %}
-                <tr>
+                <tr data-snapshot-key="{{ dept.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Département"><strong>{{ dept.nom }}</strong></td>
                     <td data-label="Description" class="rc-muted">{{ dept.description or '—' }}</td>
                     <td data-label="Responsable">{{ dept.responsable or '—' }}</td>

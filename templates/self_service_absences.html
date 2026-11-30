@@ -18,7 +18,7 @@
       </thead>
       <tbody>
       {% for a in absences %}
-        <tr>
+        <tr data-snapshot-key="{{ a.id|default(loop.index) }}" data-snapshot-record>
           <td data-label="Date"><strong>{{ a.date.strftime('%d/%m/%Y') if a.date else '—' }}</strong></td>
           <td data-label="Motif"><small>{{ a.motif or 'Aucun commentaire' }}</small></td>
           <td data-label="Statut">

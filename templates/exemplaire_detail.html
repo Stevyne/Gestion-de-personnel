@@ -327,7 +327,7 @@
             </thead>
             <tbody>
                 {% for m in closes %}
-                <tr>
+                <tr data-snapshot-key="{{ m.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Signalée"><strong>{{ m.reference }}</strong><br><small>{{ m.date_signalement.strftime('%d/%m/%Y') if m.date_signalement else '—' }} · {{ m.priorite }}</small>{% if m.sla_respecte is not none %}<div class="wf-meta {{ 'wf-meta-danger' if not m.sla_respecte }}">SLA {{ 'respecté' if m.sla_respecte else 'dépassé' }}</div>{% endif %}</td>
                     <td data-label="Panne">
                         {{ m.panne }}

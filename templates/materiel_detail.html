@@ -175,7 +175,7 @@
             </thead>
             <tbody>
                 {% for ex in exemplaires %}
-                <tr>
+                <tr data-snapshot-key="{{ ex.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="N° inventaire">
                         <a href="{{ url_for('parc.view_exemplaire', id=ex.id) }}"><strong>{{ ex.numero_inventaire }}</strong></a>
                     </td>
@@ -306,7 +306,7 @@
             </thead>
             <tbody>
                 {% for a in attributions %}
-                <tr>
+                <tr data-snapshot-key="{{ a.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Employé"><strong>{{ a.emp_prenom }} {{ a.emp_nom }}</strong>
                         {% if a.exemplaire_numero %}<div class="wf-meta">{{ icon('tag', '1em') }} {{ a.exemplaire_numero }}</div>{% endif %}
                         {% if a.commentaire %}<br><small style="color:#64748b;">{{ a.commentaire }}</small>{% endif %}
@@ -369,7 +369,7 @@
             </thead>
             <tbody>
                 {% for mv in mouvements %}
-                <tr>
+                <tr data-snapshot-key="{{ mv.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Date">
                         <small>{{ mv.date_mouvement.strftime('%d/%m/%Y %H:%M') if mv.date_mouvement.strftime is defined else mv.date_mouvement }}</small>
                     </td>

@@ -1,6 +1,9 @@
 """Persistance des notifications internes."""
 
 
+from services.prechargement_contexte import taille_prechargement
+
+
 def creer_service_notifications(db_cursor, logger):
     def create_notification(user_id, title, message, type_='info', cur=None):
         try:
@@ -33,12 +36,12 @@ def creer_service_notifications(db_cursor, logger):
         try:
             with db_cursor() as (_conn, cur):
                 if user_id is None:
-                    cur.execute("""SELECT * FROM notifications
-                        WHERE is_read=FALSE ORDER BY timestamp DESC LIMIT 50""")
+                    cur.execute(f"""SELECT * FROM notifications
+                        WHERE is_read=FALSE ORDER BY timestamp DESC LIMIT {taille_prechargement(50)}""")
                 else:
-                    cur.execute("""SELECT * FROM notifications
+                    cur.execute(f"""SELECT * FROM notifications
                         WHERE user_id=%s AND is_read=FALSE
-                        ORDER BY timestamp DESC LIMIT 50""", (user_id,))
+                        ORDER BY timestamp DESC LIMIT {taille_prechargement(50)}""", (user_id,))
                 return cur.fetchall()
         except Exception as exc:
             logger.error("Erreur get_unread_notifications: %s", exc, exc_info=True)

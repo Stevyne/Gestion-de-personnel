@@ -3,6 +3,8 @@
 from datetime import date, datetime
 from urllib.parse import urlencode
 
+from services.prechargement_contexte import taille_prechargement
+
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 
@@ -86,7 +88,7 @@ def creer_blueprint_presences(deps):
         search = search_raw.lower()
         date_filter = request.args.get('date', '').strip()
         page = max(1, request.args.get('page', 1, type=int))
-        per_page = 10
+        per_page = taille_prechargement(10)
 
         where = f" AND {scope_where}"
         params = list(scope_params)
@@ -225,7 +227,7 @@ def creer_blueprint_presences(deps):
         date_fin = request.args.get('date_fin', '').strip()
         selected_statut = request.args.get('statut', '').strip()
         page = max(1, request.args.get('page', 1, type=int))
-        per_page = 10
+        per_page = taille_prechargement(10)
 
         where = f" AND {scope_where}"
         params = list(scope_params)
@@ -240,7 +242,7 @@ def creer_blueprint_presences(deps):
 
         from_ = "presences p JOIN employes e ON p.employe_id = e.id"
         # On récupère tout le jeu filtré (borné) pour les stats, puis on pagine l'affichage
-        cur.execute(f"SELECT p.*, e.nom, e.prenom FROM {from_} WHERE 1=1{where} ORDER BY p.date DESC, p.heure_arrivee DESC LIMIT 5000", params)
+        cur.execute(f"SELECT p.*, e.nom, e.prenom FROM {from_} WHERE 1=1{where} ORDER BY p.date DESC, p.heure_arrivee DESC LIMIT {taille_prechargement(5000)}", params)
         all_presences = cur.fetchall()
 
         total_pointages = len(all_presences)

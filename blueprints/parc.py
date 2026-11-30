@@ -13,6 +13,8 @@ import os
 import re
 from urllib.parse import urlencode
 
+from services.prechargement_contexte import taille_prechargement
+
 from flask import (Blueprint, flash, redirect, render_template, request,
                    send_file, session, url_for)
 from werkzeug.utils import secure_filename
@@ -424,7 +426,7 @@ def creer_blueprint_parc(deps):
     @login_required
     def materiels():
         page = max(1, request.args.get('page', 1, type=int))
-        per_page = 10
+        per_page = taille_prechargement(10)
         search = (request.args.get('search') or '').strip()
         dept_id = request.args.get('departement', type=int)
         categorie = (request.args.get('categorie') or '').strip()
@@ -647,7 +649,7 @@ def creer_blueprint_parc(deps):
                 LEFT JOIN employes e ON e.id = mv.employe_id AND {emp_scope}
                 WHERE mv.materiel_id = %s
                 ORDER BY mv.date_mouvement DESC, mv.id DESC
-                LIMIT 50
+                LIMIT {taille_prechargement(50)}
             """, emp_params + [id])
             mouvements = cur.fetchall()
 
@@ -1156,7 +1158,7 @@ def creer_blueprint_parc(deps):
     def inventaires():
         """Liste des campagnes d'inventaire, avec l'avancement de chacune."""
         page = max(1, request.args.get('page', 1, type=int))
-        per_page = 10
+        per_page = taille_prechargement(10)
         statut = (request.args.get('statut') or '').strip()
         dept_id = request.args.get('departement', type=int)
 
@@ -2155,7 +2157,7 @@ def creer_blueprint_parc(deps):
     def maintenances():
         """Tableau de bord des réparations, avec filtres et coûts."""
         page = max(1, request.args.get('page', 1, type=int))
-        per_page = 12
+        per_page = taille_prechargement(12)
         statut = (request.args.get('statut') or '').strip()
         priorite = (request.args.get('priorite') or '').strip()
         dept_id = request.args.get('departement', type=int)
@@ -2193,7 +2195,7 @@ def creer_blueprint_parc(deps):
             total = cur.fetchone()['n']
 
             cur.execute(f"""
-                SELECT mt.*, e.numero_inventaire, e.id AS exemplaire_id,
+                SELECT mt.*, e.numero_inventaire, e.id AS exemplaire_id, m.departement_id,
                        m.nom AS materiel_nom, d.nom AS departement_nom,
                        (mt.sla_echeance<CURRENT_TIMESTAMP AND mt.statut IN ('signale','assigne','envoye','a_valider')) AS sla_depasse
                 FROM materiel_maintenances mt

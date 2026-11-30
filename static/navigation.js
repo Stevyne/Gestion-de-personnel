@@ -132,7 +132,18 @@
                 if (!['defer', 'async'].includes(attr.name)) script.setAttribute(attr.name, attr.value);
             }
             script.async = false;
-            if (src) {
+            if (src && window.AppSnapshot?.ready) {
+                const asset = window.AppSnapshot.asset(src);
+                if (!asset || typeof asset.text !== 'string') throw new Error('Script non préchargé');
+                script.removeAttribute('src');
+                script.textContent = asset.text;
+                let failure = null;
+                const capture = event => { failure = event.error || new Error(event.message); };
+                window.addEventListener('error', capture);
+                try { destination.appendChild(script); } finally { window.removeEventListener('error', capture); }
+                if (failure) throw failure;
+                if (original.hasAttribute('data-app-once')) once.add(src);
+            } else if (src) {
                 script.src = src;
                 await new Promise((resolve, reject) => {
                     const abort = () => { script.remove(); reject(new DOMException('Navigation annulée', 'AbortError')); };
@@ -155,6 +166,11 @@
             }
         }
         async function fetchPage(url, signal) {
+            if (window.AppSnapshot?.enabled) {
+                if (!window.AppSnapshot.ready) await window.AppSnapshot.whenReady();
+                if (signal.aborted) throw new DOMException('Annulé', 'AbortError');
+                return window.AppSnapshot.resolve(url);
+            }
             let target = url;
             for (let redirect = 0; redirect < 8; redirect++) {
                 const response = await fetch(target, {
@@ -191,15 +207,16 @@
             const previous = controller;
             const active = new AbortController();
             controller = active;
-            const stopLoading = window.AppLoading ? window.AppLoading.start() : () => {};
+            const localSnapshot = Boolean(window.AppSnapshot?.enabled);
+            const stopLoading = !localSnapshot && window.AppLoading ? window.AppLoading.start() : () => {};
             if (previous) previous.abort();
-            const timer = window.setTimeout(() => active.abort('timeout'), 30000);
+            const timer = localSnapshot ? null : window.setTimeout(() => active.abort('timeout'), 30000);
             let styles = null, committed = false, focus = null;
             let fallbackUrl = url.href;
             document.getElementById('appMain').setAttribute('aria-busy', 'true');
             clearError();
             try {
-                const result = await fetchPage(url.href, active.signal);
+                const result = options.payload ? {payload: options.payload, url: url.href} : await fetchPage(url.href, active.signal);
                 if (active.signal.aborted || id !== requestId) return false;
                 if (result.native) { normalNavigation(result.native); return false; }
                 const {payload} = result;
@@ -211,6 +228,7 @@
                 const extra = parseHTML(payload.scripts);
                 const links = shellLinks(payload);
                 if (mains.length !== 1 || !links || !validateScripts(fragment, result.url) || !validateScripts(extra, result.url)) {
+                    if (localSnapshot) throw new Error('Vue locale incompatible');
                     normalNavigation(result.url); return false;
                 }
                 const main = mains[0];
@@ -271,7 +289,7 @@
             } catch (error) {
                 if (id !== requestId) return false;
                 if (styles && !committed) styles.rollback();
-                if (committed || mounting || options.pop) normalNavigation(fallbackUrl);
+                if (!localSnapshot && (committed || mounting || options.pop)) normalNavigation(fallbackUrl);
                 else if (error.name !== 'AbortError' || active.signal.reason === 'timeout') showError(url.href);
                 return false;
             } finally {
@@ -288,6 +306,8 @@
         document.addEventListener('click', event => {
             if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             const link = event.target.closest('a[href]');
+            const control = event.target.closest('button, input, select, textarea, form');
+            if (control && control !== link && link?.contains(control)) return;
             if (!link || link.hasAttribute('download') || link.hasAttribute('onclick')
                 || link.closest('[data-native-navigation], [data-no-loading], .js-modal-form, .js-activity-panel, #formModalBody, #activityPanelBody')
                 || (link.target && link.target !== '_self') || document.querySelector('base[target]')) return;
@@ -313,7 +333,7 @@
             const url = new URL(button?.getAttribute('formaction') || form.getAttribute('action') || window.location.href, window.location.href);
             url.search = '';
             const fields = new FormData(form, button || undefined);
-            for (const [name, value] of fields) url.searchParams.append(name, typeof value === 'string' ? value : value.name);
+            for (const [name, value] of fields) if (name !== 'csrf_token') url.searchParams.append(name, typeof value === 'string' ? value : value.name);
             if (!eligible(url.href)) return;
             event.preventDefault();
             visit(url.href, {focusId: document.activeElement?.id});
@@ -347,7 +367,8 @@
         document.addEventListener('dashboard:tabchange', () => { renderedUrl = window.location.href; replaceEntry(); });
         window.addEventListener('pageshow', event => {
             if (!event.persisted) return;
-            // Une restauration BFCache doit revalider la session côté serveur.
+            // Restaurer depuis la même copie, sans lecture réseau cachée.
+            // Une action ou une actualisation explicite revalide les droits.
             visit(window.location.href, {replace: true});
         });
         window.AppNavigation = Object.freeze({visit, abort() { controller?.abort(); },

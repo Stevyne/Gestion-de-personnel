@@ -60,7 +60,7 @@
             </thead>
             <tbody>
                 {% for p in prestataires %}
-                <tr>
+                <tr data-snapshot-key="{{ p.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Prestataire"><strong>{{ p.nom }}</strong></td>
                     <td data-label="Catégorie">{{ categories_dict.get(p.categorie, p.categorie) or '—' }}</td>
                     <td data-label="Contact">

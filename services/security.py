@@ -45,6 +45,14 @@ def configurer_securite_http(app, logger):
         key_prefix=os.environ.get('RATELIMIT_KEY_PREFIX', 'gestion-personnel'),
     )
 
+    @limiter.request_filter
+    def lecture_interne_prechargement():
+        # Une requête HTTP publique est limitée une fois. Ses redispatchs
+        # privés ne représentent ni des requêtes supplémentaires ni un
+        # contournement activable par un en-tête fourni par le navigateur.
+        from services.prechargement_contexte import en_prechargement
+        return en_prechargement()
+
     csp = {
         'default-src': "'self'",
         'script-src': ["'self'", "'unsafe-inline'"],

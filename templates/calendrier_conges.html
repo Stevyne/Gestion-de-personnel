@@ -27,14 +27,14 @@
 
     <div class="mois-grid">
         {% for mois in mois_list %}
-        <div class="mois-card">
+        <div data-snapshot-key="{{ mois.nom|default(loop.index) }}" class="mois-card">
             <div class="mois-header">
                 {{ mois.nom }} {{ annee }}
             </div>
             <div class="mois-body">
                 {% if mois.conges %}
                     {% for c in mois.conges %}
-                    <div class="mois-conge">
+                    <div data-snapshot-key="{{ c.id|default(loop.index) }}" data-snapshot-record class="mois-conge">
                         <div style="display:flex; justify-content:space-between; align-items:flex-start;">
                             <div>
                                 <strong>{{ c.prenom }} {{ c.nom }}</strong><br>

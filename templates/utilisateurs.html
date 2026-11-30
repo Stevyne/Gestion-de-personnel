@@ -36,7 +36,7 @@
                 {% set cible_admin = (u.role == 'admin') %}
                 {# Le backend refuse qu'un RH touche à un compte admin : on le reflète ici #}
                 {% set peut_modifier = (session.get('role') == 'admin') or (not cible_admin) %}
-                <tr>
+                <tr data-snapshot-key="{{ u.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Identifiant">
                         <div class="user-cell">
                             {% if u.photo %}

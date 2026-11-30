@@ -14,7 +14,7 @@
 
   <div class="activity-notification-list">
     {% for n in notifications %}
-    <article class="activity-notification {% if not n.is_read %}is-unread{% endif %}">
+    <article data-snapshot-key="{{ n.id|default(loop.index) }}" data-snapshot-record class="activity-notification {% if not n.is_read %}is-unread{% endif %}">
       <span class="activity-notification-icon activity-notification-icon--{{ n.type or 'info' }}" aria-hidden="true">
         {{ icon('alert' if n.type in ['warning', 'danger', 'retard'] else 'check-circle' if n.type == 'success' else 'info', '1em') }}
       </span>

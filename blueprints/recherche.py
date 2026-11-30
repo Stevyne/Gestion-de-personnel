@@ -1,5 +1,7 @@
 """Recherche globale multi-domaine et palette de navigation."""
 
+from services.prechargement_contexte import en_prechargement, taille_prechargement
+
 from flask import Blueprint, flash, jsonify, render_template, request, session, url_for
 
 
@@ -81,14 +83,26 @@ def creer_blueprint_recherche(deps):
 
         # LIKE insensible à la casse. On échappe les jokers SQL pour qu'un terme
         # contenant % ou _ soit cherché littéralement au lieu de tout retourner.
-        motif = '%' + terme.lower().replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+        motif = '%' if en_prechargement() else '%' + terme.lower().replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
         groupes = []
 
-        def ajouter(categorie, libelle, icone, lignes, total, url_liste=None):
-            if lignes:
+        def ajouter(categorie, libelle, icone, resultats, total, url_liste=None):
+            if resultats:
+                if en_prechargement():
+                    champs = ('nom','prenom','poste','departement','titre','description',
+                              'nom_fichier','username','email','telephone','responsable',
+                              'numero_inventaire','numero_serie','motif','type_conge',
+                              'statut','reference','categorie')
+                    for resultat, source in zip(resultats, lignes):
+                        # Plusieurs documents/comptes/matériels partagent leur
+                        # URL de destination. Leur identité doit rester celle
+                        # de l'enregistrement pour la fusion après une action.
+                        resultat['id'] = source['id']
+                        resultat['_terms'] = {k: str(source.get(k) or '') for k in champs}
+                        resultat['_search'] = ' '.join(resultat['_terms'].values())
                 groupes.append({
                     'categorie': categorie, 'libelle': libelle, 'icone': icone,
-                    'resultats': lignes, 'total': total, 'url_liste': url_liste,
+                    'resultats': resultats, 'total': total, 'url_liste': url_liste,
                 })
 
         with db_cursor() as (conn, cur):
@@ -98,7 +112,7 @@ def creer_blueprint_recherche(deps):
             if _recherche_autorise('employe', role):
                 cur.execute(f"""
                     SELECT COUNT(*) OVER() AS _total,
-                           e.id, e.nom, e.prenom, e.poste, e.departement, e.email, (
+                           e.id, e.nom, e.prenom, e.poste, e.departement, e.email, e.telephone, (
                         SELECT u.photo FROM users u
                          WHERE u.employe_id = e.id AND u.photo IS NOT NULL
                          ORDER BY u.id LIMIT 1
@@ -145,7 +159,7 @@ def creer_blueprint_recherche(deps):
             if _recherche_autorise('materiel', role):
                 cur.execute(f"""
                     SELECT COUNT(*) OVER() AS _total,
-                           m.id, m.nom, m.categorie, m.quantite, m.unite, m.departement_id, d.nom AS dept
+                           m.id, m.nom, m.description, m.categorie, m.quantite, m.unite, m.departement_id, d.nom AS dept
                       FROM materiels m LEFT JOIN departements d ON d.id = m.departement_id
                      WHERE (LOWER(m.nom) LIKE %s
                         OR LOWER(COALESCE(m.description, '')) LIKE %s
@@ -266,7 +280,7 @@ def creer_blueprint_recherche(deps):
         for libelle, endpoint, roles, icone in RECHERCHE_PAGES:
             if roles and role != 'admin' and role not in roles:
                 continue
-            if terme_bas in libelle.lower():
+            if en_prechargement() or terme_bas in libelle.lower():
                 try:
                     pages.append({'titre': libelle, 'sous_titre': 'Aller à la page',
                                   'url': url_for(endpoint)})
@@ -289,7 +303,7 @@ def creer_blueprint_recherche(deps):
         if len(terme) < 2:
             return jsonify({'terme': terme, 'groupes': [], 'total': 0})
         try:
-            groupes = recherche_globale(terme, role, limite_par_categorie=4)
+            groupes = recherche_globale(terme, role, limite_par_categorie=taille_prechargement(4))
         except Exception as e:
             logger.error("Erreur de recherche globale : %s", e, exc_info=True)
             return jsonify({'terme': terme, 'groupes': [], 'total': 0, 'erreur': True}), 200

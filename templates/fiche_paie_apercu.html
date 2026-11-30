@@ -10,11 +10,10 @@
         <button type="button" class="btn btn-primary" onclick="window.print()">
             {{ icon('printer') }} Imprimer
         </button>
-        <a data-no-loading class="btn" href="?{{ request.query_string.decode() }}&format=pdf"
-           onclick="this.href='{{ url_for('fiches_paie.pdf', employe_id=employe.id) }}?{{ request.query_string.decode() }}'">
+        <a data-no-loading data-paie-pdf class="btn" href="{{ url_for('fiches_paie.pdf', employe_id=employe.id) }}?{{ request.query_string.decode() }}">
             {{ icon('download') }} Télécharger en PDF
         </a>
-        <a class="btn btn-secondary" href="{{ url_for('fiches_paie.fiche_de_paie', employe_id=employe.id) }}">
+        <a data-paie-edit class="btn btn-secondary" href="{{ url_for('fiches_paie.fiche_de_paie', employe_id=employe.id) }}">
             Modifier
         </a>
         <a class="btn btn-secondary" href="{{ url_for('view_employee', id=employe.id) }}">
@@ -24,9 +23,9 @@
 </div>
 
 {# ===== LE REÇU : cette partie seule part à l'impression ===== #}
-<div class="recu-papier">
+<div class="recu-papier" data-snapshot-record>
     {% if blocs.get('entete') %}
-        <div class="recu-entete">{{ entreprise }}</div>
+        <div class="recu-entete" data-paie-section="entete" data-paie-value="entreprise">{{ entreprise }}</div>
     {% endif %}
 
     {# La période se place sous le titre, comme sur le reçu papier : elle
@@ -34,42 +33,42 @@
        ici, et non sur une ligne distincte plus bas. #}
     {% if blocs.get('titre') or blocs.get('periode') %}
         {% if blocs.get('titre') %}
-            <div class="recu-titre">{{ titre.upper() }}</div>
+            <div class="recu-titre" data-paie-section="titre" data-paie-value="titre">{{ titre.upper() }}</div>
         {% endif %}
         {% if blocs.get('periode') %}
-            <div class="recu-sous-titre">{{ periode }}</div>
+            <div class="recu-sous-titre" data-paie-section="periode" data-paie-value="periode">{{ periode }}</div>
         {% endif %}
     {% endif %}
 
     {% if blocs.get('identite') %}
-        <div class="recu-ligne"><span class="recu-label">Noms &amp; Prénoms :</span> {{ employe.prenom }} {{ employe.nom }}</div>
-        <div class="recu-ligne"><span class="recu-label">Fonction :</span> {{ employe.poste or '—' }}</div>
+        <div class="recu-ligne" data-paie-section="identite"><span class="recu-label">Noms &amp; Prénoms :</span> {{ employe.prenom }} {{ employe.nom }}</div>
+        <div class="recu-ligne" data-paie-section="identite"><span class="recu-label">Fonction :</span> {{ employe.poste or '—' }}</div>
     {% endif %}
 
     {% if blocs.get('montant_lettres') %}
-        <div class="recu-corps">
+        <div class="recu-corps" data-paie-section="montant_lettres">
             Je soussigné(e) reconnais avoir reçu la somme de :<br>
-            <em>{{ montant_lettres }}</em>
+            <em data-paie-value="montant_lettres">{{ montant_lettres }}</em>
         </div>
     {% endif %}
 
     {% if blocs.get('montant_chiffres') %}
-        <div class="recu-ligne"><span class="recu-label">Montant :</span> {{ montant_formate }} {{ devise }}</div>
+        <div class="recu-ligne" data-paie-section="montant_chiffres"><span class="recu-label">Montant :</span> <span data-paie-value="montant_formate">{{ montant_formate }}</span> {{ devise }}</div>
     {% endif %}
 
     {% if blocs.get('paiement') %}
-        <div class="recu-ligne"><span class="recu-label">Mode de paiement :</span> {{ mode_paiement }}</div>
+        <div class="recu-ligne" data-paie-section="paiement"><span class="recu-label">Mode de paiement :</span> <span data-paie-value="mode_paiement">{{ mode_paiement }}</span></div>
     {% endif %}
 
     {% if blocs.get('date_lieu') %}
-        <div class="recu-lieu">{{ lieu }}, le {{ date_paiement_str }}</div>
+        <div class="recu-lieu" data-paie-section="date_lieu" data-paie-value="date_lieu">{{ lieu }}, le {{ date_paiement_str }}</div>
     {% endif %}
 
     {% if blocs.get('signatures') %}
-        <table class="recu-signatures">
+        <table class="recu-signatures" data-paie-section="signatures">
             <tr>
-                <td class="recu-sign-label">{{ signature_1 }}</td>
-                <td class="recu-sign-label">{{ signature_2 }}</td>
+                <td class="recu-sign-label" data-paie-value="signature_1">{{ signature_1 }}</td>
+                <td class="recu-sign-label" data-paie-value="signature_2">{{ signature_2 }}</td>
             </tr>
             <tr>
                 <td class="recu-sign-trait"></td>

@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import re
+import time
 
 from flask import url_for
 import pytest
@@ -121,7 +122,12 @@ def test_toutes_les_routes_de_lecture_rendent_un_vrai_fragment_avec_donnees(admi
         assert {'Cookie', 'X-App-Navigation', 'X-App-Identity', 'X-App-Version'} <= set(response.vary)
 
 
-def test_le_contrat_envoie_moins_que_le_layout_complet_et_conserve_styles_et_scripts(admin_client):
+def test_le_contrat_envoie_moins_que_le_layout_complet_et_conserve_styles_et_scripts(admin_client, monkeypatch):
+    # Deux requêtes peuvent franchir une seconde : le jeton CSRF signé change
+    # alors sans aucune différence de contenu métier. Figer son horodatage
+    # garde cette comparaison exacte et évite un test aléatoirement rouge.
+    signed_at = int(time.time())
+    monkeypatch.setattr('itsdangerous.timed.TimestampSigner.get_timestamp', lambda _self: signed_at)
     headers = _headers(admin_client)
     for url in ('/employes', '/competences', '/messages', '/'):
         full = admin_client.get(url)

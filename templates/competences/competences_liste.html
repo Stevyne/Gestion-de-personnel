@@ -37,8 +37,8 @@
     </div>
 
     <div id="skillGroups">
-      {% for groupe in competences|groupby('categorie') %}
-      <div class="skill-group">
+      {% for groupe in competences|groupby('categorie_affichage') %}
+      <div data-snapshot-key="{{ groupe.grouper|default(loop.index) }}" class="skill-group">
         <div class="skill-group-head">
           <span class="skill-group-ico">{{ icon(icones.get(groupe.grouper, 'tag'), '1em') }}</span>
           <h3>{{ groupe.grouper or 'Général' }}</h3>
@@ -46,7 +46,7 @@
         </div>
         <div class="skill-grid">
           {% for c in groupe.list %}
-          <a href="{{ url_for('competences.competence_detail', cid=c.id) }}"
+          <a data-snapshot-key="{{ c.id|default(loop.index) }}" data-snapshot-record href="{{ url_for('competences.competence_detail', cid=c.id) }}"
              class="skill-card {% if not c.active %}archived{% endif %}"
              data-search="{{ (c.nom ~ ' ' ~ (c.categorie or '') ~ ' ' ~ (c.description or ''))|lower }}">
             <div class="skill-card-head">
@@ -56,7 +56,7 @@
             {% if not c.active %}<span class="rc-badge rc-badge-refusee" style="width:fit-content;">Archivée</span>{% endif %}
             {% if c.description %}<p class="desc">{{ c.description }}</p>{% endif %}
             <div class="skill-meta">
-              <span class="count">{{ icon('users', '1em') }} {{ c.nb_employes }}</span>
+              <span class="count" data-snapshot-aggregate>{{ icon('users', '1em') }} {{ c.nb_employes }}</span>
               {% if peut_gerer and c.active %}
                 <form method="POST" action="{{ url_for('competences.competence_archiver', cid=c.id) }}" onsubmit="event.stopPropagation(); return confirm('Archiver cette compétence ?');" onclick="event.stopPropagation();"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   <button type="submit" class="rc-link">Archiver</button>

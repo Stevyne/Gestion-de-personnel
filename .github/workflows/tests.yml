@@ -92,6 +92,10 @@ jobs:
           node --check static/page-lifecycle.js
           node --check static/navigation-policy.js
           node --check static/navigation.js
+          node --check static/instantane-query.js
+          node --check static/instantane-merge.js
+          node --check static/instantane-paie.js
+          node --check static/instantane.js
           node --test tests/js/*.test.cjs
 
       - name: Installer les dépendances

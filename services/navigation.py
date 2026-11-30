@@ -2,7 +2,7 @@
 
 Les décorateurs, l'ACL et le masquage des liens continuent de s'appliquer. Le
 transformateur doit être enregistré AVANT le masqueur (after_request inversés).
-Aucune page privée n'est préchargée ou mise en cache par ce service.
+Le contrat inclut désormais l’orchestration de l’instantané privé en mémoire.
 """
 from functools import lru_cache
 import hashlib
@@ -67,7 +67,8 @@ def shell_version(root):
     """Un déploiement de templates/JS/CSS invalide l'ancienne coque cliente."""
     root = Path(root)
     digest = hashlib.sha256(b'teamsphere-navigation-v1')
-    files = [*root.glob('templates/**/*.html'), *root.glob('static/**/*.js'), *root.glob('static/**/*.css')]
+    files = [*root.glob('templates/**/*.html'), *root.glob('static/**/*.js'), *root.glob('static/**/*.css'),
+             *root.glob('services/*.py'), *root.glob('blueprints/*.py'), *root.glob('app.py')]
     for path in sorted(files):
         digest.update(str(path.relative_to(root)).encode())
         digest.update(path.read_bytes())
@@ -83,6 +84,8 @@ class NavigationMetadata(HTMLParser):
         self.nav = []
         self.in_counts = False
         self.counts_text = ''
+        self.in_user = False
+        self.user_text = ''
         self.feed(html)
 
     def handle_starttag(self, tag, attrs):
@@ -93,6 +96,8 @@ class NavigationMetadata(HTMLParser):
             self.body_class = attrs.get('class', '')
         if tag == 'script' and attrs.get('id') == 'appNavigationCounts':
             self.in_counts = True
+        if tag == 'script' and attrs.get('id') == 'appNavigationUser':
+            self.in_user = True
         if {'nav-link', 'nav-dropdown-link', 'nav-notif'}.intersection(attrs.get('class', '').split()):
             self.nav.append({'tag': tag, 'href': attrs.get('href'),
                              'active': 'active' in attrs['class'].split()})
@@ -102,12 +107,15 @@ class NavigationMetadata(HTMLParser):
             self.in_title = False
         if tag == 'script':
             self.in_counts = False
+            self.in_user = False
 
     def handle_data(self, text):
         if self.in_title:
             self.title += text
         if self.in_counts:
             self.counts_text += text
+        if self.in_user:
+            self.user_text += text
 
 
 def extraire_fragment(html):
@@ -119,15 +127,16 @@ def extraire_fragment(html):
     metadata = NavigationMetadata(html)
     try:
         counts = json.loads(metadata.counts_text or '{}')
+        user = json.loads(metadata.user_text or '{}')
     except (TypeError, ValueError):
         return None
-    if not isinstance(counts, dict):
+    if not isinstance(counts, dict) or not isinstance(user, dict):
         return None
     return {**sections, 'title': metadata.title, 'bodyClass': metadata.body_class, 'nav': metadata.nav,
-            'badges': counts}
+            'badges': counts, 'user': user}
 
 
-def configurer_navigation(app):
+def configurer_navigation(app, get_db=None):
     version = shell_version(app.root_path)
 
     @lru_cache(maxsize=16)
@@ -147,7 +156,8 @@ def configurer_navigation(app):
         enabled = bool(session.get('user_id'))
         return {'app_navigation_config': {
             'version': version, 'identity': navigation_identity(),
-            'enabled': enabled, 'routes': routes(session.get('role', 'employe')) if enabled else [],
+            'enabled': enabled, 'preload': enabled and app.config.get('PRELOAD_ENABLED', True),
+            'routes': routes(session.get('role', 'employe')) if enabled else [],
         }}
 
     def fast_request():
@@ -163,6 +173,15 @@ def configurer_navigation(app):
 
     @app.before_request
     def navigation_guard():
+        if request.method == 'POST' and request.headers.get('X-App-Snapshot-Action') == '1':
+            if (get_db is None or not session.get('user_id')
+                    or request.headers.get('X-App-Identity') != navigation_identity()
+                    or request.headers.get('X-App-Version') != version
+                    or not endpoint_autorise(session.get('role'), request.endpoint)):
+                return jsonify({'snapshotAction': True, 'committed': False, 'invalidated': True,
+                                'message': 'Compte ou version changé : actualisez la page.'}), 409
+            from services.instantane_action import preparer_action
+            return preparer_action(app, get_db, version, navigation_identity())
         if not fast_request():
             return None
         if (not session.get('user_id') or request.endpoint not in READ_ENDPOINTS
@@ -170,10 +189,31 @@ def configurer_navigation(app):
                 or request.headers.get('X-App-Identity') != navigation_identity()
                 or request.headers.get('X-App-Version') != version):
             return native_response(current_url())
+        if request.headers.get('X-App-Snapshot') == 'build':
+            if get_db is None:
+                return make_response('Préchargement non configuré', 503)
+            from services.prechargement import creer_reponse_prechargement
+            return creer_reponse_prechargement(app, version, navigation_identity(), READ_ENDPOINTS, get_db)
         return None
+
+    from services.instantane_action import terminer_action
+    app.teardown_request(terminer_action)
 
     @app.after_request
     def navigation_fragment(response):
+        from services.instantane_action import ACTION_ENV, finaliser_action
+        # Un garde ACL/session peut avoir répondu avant navigation_guard.
+        # Signaler ce refus au client sans lui laisser sa copie privilégiée.
+        if (request.method == 'POST' and request.headers.get('X-App-Snapshot-Action') == '1'
+                and ACTION_ENV not in request.environ
+                and (response.status_code in (301, 302, 303, 307, 308, 401, 403)
+                     or request.headers.get('X-App-Identity') != navigation_identity())):
+            response = app.make_response((jsonify({'snapshotAction': True, 'committed': False, 'invalidated': True,
+                                                 'message': 'Votre session ou vos droits ont changé. Actualisez pour continuer.'}), 409))
+        response = app.make_response(finaliser_action(app, response))
+        if request.headers.get('X-App-Snapshot-Action') == '1':
+            response.headers['Cache-Control'] = 'private, no-store'
+            response.vary.update(('Cookie', 'X-App-Identity', 'X-App-Version'))
         if not fast_request():
             if request.method == 'GET' and request.endpoint in READ_ENDPOINTS:
                 # Même URL, deux représentations : le HTML natif ne doit pas

@@ -36,7 +36,7 @@
         </p>
 
         {% for groupe in groupes %}
-        <div class="card recherche-groupe">
+        <div data-snapshot-key="{{ groupe.categorie|default(loop.index) }}" data-snapshot-record class="card recherche-groupe">
             <div class="recherche-groupe-tete">
                 <h2>{{ icon(groupe.icone, 18) }} {{ groupe.libelle }}</h2>
                 <span class="recherche-groupe-nb">{{ groupe.total }}</span>
@@ -44,7 +44,7 @@
 
             <ul class="recherche-liste">
                 {% for r in groupe.resultats %}
-                <li>
+                <li data-snapshot-key="{{ r.url|default(loop.index) }}" data-snapshot-record>
                     <a href="{{ r.url }}" class="recherche-item">
                         {% if r.photo %}
                         <img src="{{ url_for('static', filename='avatars/' ~ r.photo) }}"

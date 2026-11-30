@@ -1,3 +1,5 @@
+from services.prechargement_contexte import en_prechargement, taille_prechargement
+
 from flask import Flask, render_template, request, redirect, url_for, flash, session, make_response, jsonify, g, current_app, has_request_context
 from werkzeug.utils import secure_filename
 from psycopg2.extras import execute_values
@@ -30,6 +32,7 @@ from services.roles import GLOBAL_DATA_ROLES, ROLE_LABELS
 from services.acl import endpoint_autorise
 from services.masquage_liens import MasqueurLiens
 from services.navigation import configurer_navigation
+from services.soldes_conges import lire_solde_conges
 from services.schema import initialiser_schema
 from blueprints.absence_justifications import (
     ABSENCE_ACCEPTEE, ABSENCE_NON_JUSTIFIEE, ABSENCE_REFUSEE,
@@ -347,7 +350,8 @@ def session_active():
                 return True          # inconnue (base réinitialisée) : on tolère
             if row['revoked_at'] is not None:
                 return False         # révoquée par un administrateur
-            cur.execute("UPDATE sessions_actives SET last_seen = CURRENT_TIMESTAMP WHERE sid = %s", (sid,))
+            if not en_prechargement():
+                cur.execute("UPDATE sessions_actives SET last_seen = CURRENT_TIMESTAMP WHERE sid = %s", (sid,))
     except Exception as e:
         logger.error("Erreur session_active: %s", e, exc_info=True)
     return True
@@ -623,7 +627,7 @@ def enforce_role_acl():
     return redirect(url_for('dashboard.dashboard'))
 
 
-configurer_navigation(app)
+configurer_navigation(app, get_db=get_db)
 # ==================== MASQUAGE DES LIENS INTERDITS ====================
 # Complément visible du filet ci-dessus : plutôt que de laisser l'utilisateur
 # cliquer sur un lien qui sera refusé, on le retire de la page envoyée.
@@ -1021,43 +1025,8 @@ def _libelle_employe(cur, employe_id):
 # Calcul proratisé réexporté depuis services/common.py.
 
 def get_solde_conges(employe_id, annee=None):
-    """Retourne le solde de congés d'un employé (jours acquis, utilisés, restants)"""
-    if annee is None:
-        annee = datetime.now().year
-    try:
-        with db_cursor(commit=True) as (conn, cur):
-            cur.execute("""
-                SELECT * FROM soldes_conges 
-                WHERE employe_id = %s AND annee = %s
-            """, (employe_id, annee))
-            solde = cur.fetchone()
-
-            if not solde:
-                cur.execute("SELECT date_embauche FROM employes WHERE id = %s", (employe_id,))
-                emp_row = cur.fetchone()
-                acquis_initial = calculer_jours_acquis_prorata(
-                    emp_row.get('date_embauche') if emp_row else None, annee
-                )
-                cur.execute("""
-                    INSERT INTO soldes_conges (employe_id, annee, jours_acquis, jours_utilises)
-                    VALUES (%s, %s, %s, 0)
-                    RETURNING *
-                """, (employe_id, annee, acquis_initial))
-                solde = cur.fetchone()
-
-            acquis = float(solde.get('jours_acquis') or 25)
-            utilises = float(solde.get('jours_utilises') or 0)
-            return {
-                'jours_acquis': acquis,
-                'jours_utilises': utilises,
-                'jours_restants': round(acquis - utilises, 1),
-                'jours_acquis_manuel': bool(solde.get('jours_acquis_manuel')),
-                'annee': annee
-            }
-    except Exception as e:
-        logger.error("Erreur get_solde_conges: %s", e, exc_info=True)
-        return {'jours_acquis': 25, 'jours_utilises': 0, 'jours_restants': 25,
-                'jours_acquis_manuel': False, 'annee': annee}
+    """Réexport historique ; les lectures de l’instantané restent sans écriture."""
+    return lire_solde_conges(db_cursor, logger, employe_id, annee)
 
 
 def mettre_a_jour_solde(employe_id, jours_delta, annee=None):
@@ -1961,7 +1930,7 @@ def permissions():
     date_debut = request.args.get('date_debut', '').strip()
     date_fin = request.args.get('date_fin', '').strip()
     page = max(1, request.args.get('page', 1, type=int))
-    per_page = 10
+    per_page = taille_prechargement(10)
 
     where = ""
     params = []
@@ -2228,11 +2197,23 @@ def soldes_conges_page():
 
     with db_cursor(commit=True) as (conn, cur):
         scope_where, scope_params = department_scope_sql('e', cur=cur)
-        cur.execute(f"""SELECT id, nom, prenom FROM employes e
+        cur.execute(f"""SELECT id, nom, prenom, date_embauche FROM employes e
                         WHERE {scope_where} ORDER BY nom, prenom""", scope_params)
         employees = cur.fetchall()
-        for emp in employees:
-            recalculer_solde(emp['id'], annee, cur=cur)
+        balances_locales = None
+        if en_prechargement():
+            cur.execute(f"""SELECT s.id,s.employe_id,s.annee,s.jours_acquis,s.jours_acquis_manuel
+                FROM soldes_conges s JOIN employes e ON e.id=s.employe_id WHERE {scope_where}""", scope_params)
+            allocations = cur.fetchall()
+            cur.execute(f"""SELECT c.employe_id, EXTRACT(YEAR FROM c.date_debut)::int AS annee,
+                    SUM(c.nombre_jours) AS jours
+                FROM conges c JOIN employes e ON e.id=c.employe_id
+                WHERE c.statut='approuvé' AND c.type_conge='congé payé' AND {scope_where}
+                GROUP BY c.employe_id, EXTRACT(YEAR FROM c.date_debut)""", scope_params)
+            balances_locales = {'employes': employees, 'allocations': allocations, 'usages': cur.fetchall()}
+        if not en_prechargement():
+            for emp in employees:
+                recalculer_solde(emp['id'], annee, cur=cur)
 
     soldes = []
     for emp in employees:
@@ -2246,7 +2227,7 @@ def soldes_conges_page():
     annees_disponibles = list(range(annee_courante - 2, annee_courante + 2))
 
     return render_template('soldes_conges.html', soldes=soldes, annee=annee,
-                            annees_disponibles=annees_disponibles)
+                            annees_disponibles=annees_disponibles, balances_locales=balances_locales)
 
 
 @app.route('/soldes-conges/update/<int:employe_id>', methods=['POST'])
@@ -2354,7 +2335,7 @@ def audit():
     """
     filters, clause, params = _filtres_audit()
 
-    per_page = 25
+    per_page = taille_prechargement(25)
     page = max(1, request.args.get('page', 1, type=int))
     with db_cursor() as (conn, cur):
         cur.execute(
@@ -2480,7 +2461,7 @@ def index():
     sort = request.args.get('sort', 'nom')
     order = request.args.get('order', 'asc')
     page = max(1, request.args.get('page', 1, type=int))
-    per_page = 10
+    per_page = taille_prechargement(10)
 
     where = f" AND {scope_where}"
     params = list(scope_params)
@@ -2536,6 +2517,7 @@ def index():
 
     cur.execute(f"""
         SELECT COUNT(*) as total, COALESCE(AVG(e.salaire), 0) as salaire_moyen,
+               COALESCE(SUM(e.salaire),0) AS salaire_somme, COUNT(e.salaire) AS salaire_nombre,
                COUNT(DISTINCT e.departement) as nb_departements
         FROM employes e WHERE {scope_where}
     """, scope_params)
@@ -2751,7 +2733,7 @@ def rapports():
         if employe_id:
             q += " AND p.employe_id = %s"
             params.append(int(employe_id))
-        q += " ORDER BY p.date DESC LIMIT 200"
+        q += " ORDER BY p.date DESC" + ("" if en_prechargement() else " LIMIT 200")
         cur.execute(q, params)
         presences_data = cur.fetchall()
         for p in presences_data:
@@ -2772,7 +2754,7 @@ def rapports():
         if statut:
             q += " AND c.statut = %s"
             params.append(statut)
-        q += " ORDER BY c.date_debut DESC LIMIT 200"
+        q += " ORDER BY c.date_debut DESC" + ("" if en_prechargement() else " LIMIT 200")
         cur.execute(q, params)
         conges_data = cur.fetchall()
         total_jours = sum((c['nombre_jours'] or 0) for c in conges_data)
@@ -2866,10 +2848,10 @@ def calendrier_conges():
         FROM conges c
         JOIN employes e ON c.employe_id = e.id
         WHERE c.statut = 'approuvé'
-          AND EXTRACT(YEAR FROM c.date_debut) = %s
+          AND (%s OR EXTRACT(YEAR FROM c.date_debut) = %s)
           AND {scope_where}
         ORDER BY c.date_debut
-    """, [annee] + scope_params)
+    """, [en_prechargement(), annee] + scope_params)
     conges = cur.fetchall()
     cur.close(); conn.close()
 

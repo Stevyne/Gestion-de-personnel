@@ -225,3 +225,9 @@ test('le chargement initial se termine à load puis pageshow', () => {
     const h=setup({readyState:'interactive'});assert.equal(h.overlay.open,true);
     h.winEvents.load();assert.equal(h.overlay.open,false);h.winEvents.pageshow();assert.equal(h.overlay.open,false);
 });
+
+test('bouton de formulaire imbriqué dans une carte-lien : pas de faux départ de navigation', () => {
+    const h=setup();const link=h.element({href:'/competences/7'});const button=h.element();link.children=[button];
+    h.click({}, {target:{closest:selector=>selector==='a[href]'?link:button}});
+    h.advance(0);assert.equal(h.overlay.open,false);
+});

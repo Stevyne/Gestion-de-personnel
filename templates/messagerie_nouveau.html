@@ -38,7 +38,7 @@
         </label>
         <div class="msg-recipient-list" id="recipientList">
           {% for u in utilisateurs %}
-          <label class="msg-recipient" data-recipient-search="{{ (u.prenom ~ ' ' ~ u.nom ~ ' ' ~ u.username ~ ' ' ~ (u.departement or ''))|lower }}">
+          <label data-snapshot-key="{{ u.id|default(loop.index) }}" data-snapshot-record class="msg-recipient" data-recipient-search="{{ (u.prenom ~ ' ' ~ u.nom ~ ' ' ~ u.username ~ ' ' ~ (u.departement or ''))|lower }}">
             <input type="checkbox" name="destinataires" value="{{ u.id }}">
             <span class="msg-avatar msg-avatar--recipient"><span>{{ (u.prenom or u.username)[:1]|upper }}</span></span>
             <span class="msg-recipient-info">

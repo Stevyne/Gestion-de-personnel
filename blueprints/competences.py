@@ -19,6 +19,8 @@ Politique d'accès :
                   son propre département en lecture/écriture.
     * technicien / employé : lecture seule de son propre profil.
 """
+from services.prechargement_contexte import en_prechargement
+
 from flask import (
     Blueprint, abort, flash, redirect, render_template, request,
     session, url_for,
@@ -135,7 +137,7 @@ def creer_blueprint_competences(deps):
         voit les actions de gestion. Les managers ont accès au catalogue mais
         ne peuvent pas y toucher.
         """
-        show_inactives = (request.args.get('inactifs') == '1' and _est_global())
+        show_inactives = ((en_prechargement() or request.args.get('inactifs') == '1') and _est_global())
         with db_cursor() as (conn, cur):
             if show_inactives:
                 cur.execute("""SELECT c.*,
@@ -152,6 +154,8 @@ def creer_blueprint_competences(deps):
                                WHERE c.active IS TRUE
                                ORDER BY c.categorie NULLS LAST, c.nom""")
             competences = cur.fetchall()
+        for competence in competences:
+            competence['categorie_affichage'] = competence.get('categorie') or 'Général'
         return render_template(
             'competences/competences_liste.html',
             competences=competences,

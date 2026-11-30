@@ -47,7 +47,7 @@
             </thead>
             <tbody>
                 {% for p in permissions %}
-                <tr>
+                <tr data-snapshot-key="{{ p.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Employé"><strong>{{ p.prenom }} {{ p.nom }}</strong></td>
                     <td data-label="Dates">{{ p.date_debut }} → {{ p.date_fin }}</td>
                     <td data-label="Jours"><strong>{{ p.nombre_jours }} j</strong></td>

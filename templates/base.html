@@ -176,9 +176,15 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='navigation.css') }}">
     <script src="{{ url_for('static', filename='page-lifecycle.js') }}"></script>
     <script src="{{ url_for('static', filename='navigation-policy.js') }}" defer></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='instantane.css') }}">
+    <script src="{{ url_for('static', filename='instantane-query.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='instantane-merge.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='instantane-paie.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='instantane.js') }}" defer></script>
     <script src="{{ url_for('static', filename='navigation.js') }}" defer></script>
     <script id="appNavigationConfig" type="application/json">{{ app_navigation_config|default({'enabled': false})|tojson }}</script>
     <script id="appNavigationCounts" type="application/json">{{ {'messages': messages_non_lus|default(0), 'notifications': unread_notifications|default(0)}|tojson }}</script>
+    <script id="appNavigationUser" type="application/json">{{ {'username': session.get('username', ''), 'photo': photo_profil|default(none), 'roleLabel': role_label|default('')}|tojson }}</script>
     <meta name="app-page-styles" content="start">
     <!-- app-navigation:styles:start -->
     {% block extra_styles %}{% endblock %}
@@ -707,6 +713,14 @@
     </div>
     {% endif %}
 
+    {% if app_navigation_config is defined and app_navigation_config.preload|default(false) %}
+    <section class="container app-snapshot-toolbar" aria-label="Données préchargées">
+        <span id="appSnapshotState" role="status">Chargement de votre instantané privé…</span>
+        <button type="button" class="btn btn-secondary" data-snapshot-refresh>
+            {{ icon('refresh', 16) }} Actualiser toutes les données
+        </button>
+    </section>
+    {% endif %}
     <!-- app-navigation:main:start -->
     <main id="appMain" class="container">
         {% from "_flash_message.html" import flash_message %}
@@ -1027,9 +1041,9 @@
             if (formModalController) formModalController.abort();
             const controller = new AbortController();
             formModalController = controller;
-            const stopLoading = window.AppLoading.start();
+            const stopLoading = window.AppSnapshot?.ready ? () => {} : window.AppLoading.start();
             const sep = url.includes('?') ? '&' : '?';
-            fetch(url + sep + 'modal=1', {
+            (window.AppSnapshot?.enabled ? window.AppSnapshot.read : window.fetch)(url + sep + 'modal=1', {
                 headers: { 'X-Requested-With': 'XMLHttpRequest' },
                 credentials: 'same-origin',
                 signal: controller.signal
@@ -1043,8 +1057,11 @@
                 })
                 .catch(error => {
                     if (error.name === 'AbortError') return;
-                    // En cas d'échec, conserver le repli en page complète.
-                    window.AppLoading.navigate(url);
+                    if (window.AppSnapshot?.enabled) {
+                        const notice = document.createElement('p'); notice.setAttribute('role', 'alert');
+                        notice.textContent = 'Ce formulaire n’est pas disponible dans votre copie locale. Actualisez toutes les données avant de réessayer.';
+                        body.replaceChildren(notice);
+                    } else window.AppLoading.navigate(url);
                 })
                 .finally(() => {
                     stopLoading();
@@ -1121,7 +1138,7 @@
                 formModalController = controller;
                 const stopLoading = window.AppLoading.start();
 
-                fetch(form.action, {
+                (window.AppSnapshot?.enabled ? window.AppSnapshot.mutate : window.fetch)(form.action, {
                     method: (form.method || 'POST').toUpperCase(),
                     body: new FormData(form),
                     headers: { 'X-Requested-With': 'XMLHttpRequest' },
@@ -1136,7 +1153,11 @@
                         // pour que le message flash reste disponible.
                         const target = r.headers.get('X-Redirect-To');
                         if (target) {
-                            window.AppLoading.navigate(target);
+                            if (window.AppSnapshot?.enabled) {
+                                const messages = r.snapshotMessages;
+                                closeFormModal();
+                                window.AppNavigation.visit(target).then(() => window.AppSnapshot.showMessages(messages));
+                            } else window.AppLoading.navigate(target);
                             return null;
                         }
                         // Filet de sécurité : redirection suivie malgré tout.
@@ -1380,9 +1401,12 @@
                 html += '<div class="ns-groupe"><div class="ns-groupe-titre">'
                      +  echapper(g.libelle) + '<span>' + g.total + '</span></div>';
                 g.resultats.forEach(r => {
-                    const av = r.photo
-                        ? '<img class="ns-avatar" src="{{ url_for('static', filename='avatars/') }}'
-                          + encodeURIComponent(r.photo) + '" alt="">'
+                    const localPhoto = window.AppSnapshot?.ready && r.photo
+                        ? window.AppSnapshot.asset('/avatar/' + encodeURIComponent(r.photo))?.data : null;
+                    const photoSource = window.AppSnapshot?.ready ? localPhoto
+                        : (r.photo ? '{{ url_for('static', filename='avatars/') }}' + encodeURIComponent(r.photo) : null);
+                    const av = photoSource
+                        ? '<img class="ns-avatar" src="' + echapper(photoSource) + '" alt="">'
                         : '<span class="ns-puce"></span>';
                     html += '<a class="ns-item" href="' + encodeURI(r.url) + '">' + av
                          +  '<span class="ns-texte"><span class="ns-titre">'
@@ -1411,8 +1435,8 @@
             if (requeteEnCours) requeteEnCours.abort();
             const controller = new AbortController();
             requeteEnCours = controller;
-            const stopLoading = window.AppLoading.start();
-            fetch(urlApi + '?q=' + encodeURIComponent(terme), {
+            const stopLoading = window.AppSnapshot?.ready ? () => {} : window.AppLoading.start();
+            (window.AppSnapshot?.enabled ? window.AppSnapshot.read : window.fetch)(urlApi + '?q=' + encodeURIComponent(terme), {
                 signal: controller.signal, headers: {'X-Requested-With': 'XMLHttpRequest'}
             })
             .then(r => r.ok ? r.json() : Promise.reject(r.status))

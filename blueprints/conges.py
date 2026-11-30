@@ -3,6 +3,8 @@
 from datetime import datetime
 from urllib.parse import urlencode
 
+from services.prechargement_contexte import taille_prechargement
+
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 from services.common import TYPES_CONGE
@@ -62,7 +64,7 @@ def creer_blueprint_conges(deps):
         date_debut = request.args.get('date_debut', '').strip()
         date_fin = request.args.get('date_fin', '').strip()
         page = max(1, request.args.get('page', 1, type=int))
-        per_page = 10
+        per_page = taille_prechargement(10)
 
         where = f" AND {scope_where}"
         params = list(scope_params)

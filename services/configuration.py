@@ -42,6 +42,9 @@ def configurer_application(app, logger):
         MAX_CONTENT_LENGTH=int(
             os.environ.get('MAX_CONTENT_LENGTH', 16 * 1024 * 1024)
         ),
+        PRELOAD_ENABLED=_bool_env('PRELOAD_ENABLED', True),
+        PRELOAD_MAX_BYTES=max(1, int(os.environ.get('PRELOAD_MAX_BYTES', 134217728))),
+        PRELOAD_MAX_SECONDS=max(1, int(os.environ.get('PRELOAD_MAX_SECONDS', 600))),
     )
 
     database_url = os.environ.get('DATABASE_URL')

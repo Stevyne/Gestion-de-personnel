@@ -83,7 +83,7 @@
             {% for a in associations %}
               {% set label, cls = libelle_niveau(a.niveau) %}
               {% set init = (a.prenom[:1] ~ a.nom[:1]) if (a.prenom and a.nom) else '?' %}
-              <tr>
+              <tr data-snapshot-key="{{ a.id|default(loop.index) }}" data-snapshot-record>
                 <td>
                   <div class="skill-table-emp">
                     <span class="mini-avatar">{{ init }}</span>

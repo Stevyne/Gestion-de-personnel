@@ -28,7 +28,7 @@
 
 <div class="planche-etiquettes">
     {% for item in etiquettes %}
-    <div class="etiquette">
+    <div data-snapshot-key="{{ item.id|default(loop.index) }}" data-snapshot-record class="etiquette">
         {% if item.qr %}
         <div class="etiquette-qr">{{ item.qr|safe }}</div>
         {% endif %}

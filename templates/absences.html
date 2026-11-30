@@ -42,7 +42,7 @@
             <thead><tr><th>Employé</th><th>Date</th><th>Motif</th><th>Statut</th><th>Justificatif</th><th>Actions</th></tr></thead>
             <tbody>
                 {% for a in absences %}
-                <tr>
+                <tr data-snapshot-key="{{ a.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Employé"><strong>{{ a.prenom }} {{ a.nom }}</strong></td>
                     <td data-label="Date">{{ a.date.strftime('%d/%m/%Y') if a.date else '—' }}</td>
                     <td data-label="Motif"><small>{{ a.motif or '—' }}</small></td>

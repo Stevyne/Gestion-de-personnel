@@ -100,7 +100,7 @@
             </thead>
             <tbody>
                 {% for m in materiels %}
-                <tr>
+                <tr data-snapshot-key="{{ m.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Matériel">
                         <strong>{{ m.nom }}</strong>
                         {% if m.nb_attribues %}

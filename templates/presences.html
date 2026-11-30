@@ -56,7 +56,7 @@
 
         <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
             {% for r in retards_aujourdhui[:5] %}
-            <div class="badge badge-danger" style="padding:6px 11px !important; font-size:.83rem !important;">
+            <div data-snapshot-key="{{ r.id|default(loop.index) }}" data-snapshot-record class="badge badge-danger" style="padding:6px 11px !important; font-size:.83rem !important;">
                 <strong>{{ r.prenom }} {{ r.nom }}</strong>
                 <span style="margin-left:6px;">+{{ r.retard_minutes }} min</span>
                 <span class="rc-muted" style="font-size:.75rem; margin-left:4px; color:#b91c1c; opacity:.7;">({{ r.heure_arrivee }})</span>
@@ -112,7 +112,7 @@
             </thead>
             <tbody>
                 {% for p in presences %}
-                <tr>
+                <tr data-snapshot-key="{{ p.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Employé"><strong>{{ p.prenom }} {{ p.nom }}</strong></td>
                     <td data-label="Date">{{ p.date }}</td>
                     <td data-label="Arrivée">

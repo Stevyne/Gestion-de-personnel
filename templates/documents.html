@@ -72,7 +72,7 @@
             </thead>
             <tbody>
                 {% for d in documents %}
-                <tr>
+                <tr data-snapshot-key="{{ d.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Titre">
                         <strong>{{ d.titre }}</strong>
                         {% if d.description %}<br><small class="rc-muted">{{ d.description }}</small>{% endif %}

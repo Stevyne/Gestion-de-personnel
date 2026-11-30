@@ -45,7 +45,7 @@
             </thead>
             <tbody>
                 {% for c in conges %}
-                <tr>
+                <tr data-snapshot-key="{{ c.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Employé"><strong>{{ c.prenom }} {{ c.nom }}</strong></td>
                     <td data-label="Type">{{ c.type_conge }}</td>
                     <td data-label="Dates">

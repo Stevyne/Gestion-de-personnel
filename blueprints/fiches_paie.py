@@ -26,6 +26,8 @@ Politique d'accès :
 import io
 from datetime import date, datetime
 
+from services.prechargement_contexte import en_prechargement
+
 from flask import (
     Blueprint, abort, make_response, render_template, request, session,
 )
@@ -172,7 +174,7 @@ def creer_blueprint_fiches_paie(deps):
         }
 
     def _consigner(employe):
-        if log_action:
+        if log_action and not en_prechargement():
             try:
                 log_action(
                     session.get("user_id"), session.get("username"),

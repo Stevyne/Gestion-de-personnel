@@ -39,6 +39,9 @@ def rendre_dashboard(deps, onglet_actif='general'):
         cur.execute(f"""
             SELECT COUNT(*) AS total,
                    COALESCE(AVG(e.salaire), 0) AS salaire_moyen,
+                   COALESCE(SUM(e.salaire),0) AS salaire_somme, COUNT(e.salaire) AS salaire_nombre,
+                   COALESCE(SUM(CURRENT_DATE-e.date_embauche),0) AS anciennete_somme,
+                   COUNT(e.date_embauche) AS anciennete_nombre,
                    COALESCE(AVG(CURRENT_DATE - e.date_embauche), 0) AS anciennete_jours
               FROM employes e WHERE {emp_where} AND e.actif
         """, emp_params)
@@ -346,7 +349,7 @@ def rendre_dashboard(deps, onglet_actif='general'):
         active_tab=active_tab,
         peut_voir_salaires=vue_globale, total_employes=total_employes,
         total_departements=total_departements, salaire_moyen=salaire_moyen,
-        anciennete_moyenne=anciennete_moyenne,
+        anciennete_moyenne=anciennete_moyenne, personnel_sommes=personnel,
         total_presences_aujourdhui=total_presences_aujourdhui,
         today=today, presences_stat=presences_stat, taux_presence=taux_presence,
         retards_aujourdhui=retards_aujourdhui, nb_retards=len(retards_aujourdhui),

@@ -1,6 +1,7 @@
 (() => {
     'use strict';
 
+    let snapshotPageDirty = false;
     const layer = document.getElementById('activityPanelLayer');
     const panel = document.getElementById('activityPanel');
     const body = document.getElementById('activityPanelBody');
@@ -33,9 +34,18 @@
     }
 
     function ensureMessageStyles() {
-        if (document.querySelector('link[data-activity-message-css]')) return;
+        if (document.querySelector('[data-activity-message-css]')) return;
         const href = panel.dataset.messageCss;
         if (!href) return;
+        if (window.AppSnapshot?.enabled) {
+            const asset = window.AppSnapshot.asset(href);
+            if (!asset || typeof asset.text !== 'string') return;
+            const style = document.createElement('style');
+            style.dataset.activityMessageCss = '1';
+            style.textContent = asset.text;
+            document.head.append(style);
+            return;
+        }
         const link = document.createElement('link');
         link.rel = 'stylesheet';
         link.href = href;
@@ -85,6 +95,10 @@
             body.innerHTML = '<div class="activity-panel-loader"><span></span><p>Chargement…</p></div>';
             if (restoreFocus && restore?.isConnected) restore.focus({preventScroll: true});
             activeTrigger = null;
+            if (snapshotPageDirty && window.AppSnapshot?.ready) {
+                snapshotPageDirty = false;
+                window.AppNavigation?.visit(window.location.href, {replace: true});
+            }
         };
         if (immediate) finish();
         else closeTimer = setTimeout(finish, 240);
@@ -126,6 +140,7 @@
     }
 
     async function refreshMessageBadge() {
+        if (window.AppSnapshot?.enabled) return; // aucun polling dans un instantané figé
         const url = panel.dataset.messageCountUrl;
         if (!url || document.hidden || badgeController || document.getElementById('appLoadingOverlay')?.open) return;
         const active = new AbortController();
@@ -251,9 +266,9 @@
         if (controller) controller.abort();
         const requestController = new AbortController();
         controller = requestController;
-        const stopLoading = window.AppLoading.start();
+        const stopLoading = window.AppSnapshot?.ready ? () => {} : window.AppLoading.start();
         try {
-            const response = await fetch(currentUrl, {
+            const response = await (window.AppSnapshot?.enabled ? window.AppSnapshot.read : window.fetch)(currentUrl, {
                 credentials: 'same-origin',
                 headers: {'X-Activity-Panel': '1', 'X-Requested-With': 'XMLHttpRequest'},
                 signal: requestController.signal,
@@ -314,7 +329,7 @@
         controller = requestController;
         const stopLoading = window.AppLoading.start();
         try {
-            const response = await fetch(form.action || currentUrl, {
+            const response = await (window.AppSnapshot?.enabled ? window.AppSnapshot.mutate : window.fetch)(form.action || currentUrl, {
                 method: (form.method || 'POST').toUpperCase(),
                 body: new FormData(form), credentials: 'same-origin',
                 headers: {'X-Activity-Panel': '1', 'X-Requested-With': 'XMLHttpRequest'},
@@ -345,6 +360,10 @@
             const root = body.querySelector('.activity-panel-view');
             updateBadges(root);
             if (currentKind === 'messages' && root) initMessagePanel(root);
+            if (window.AppSnapshot?.enabled && !body.querySelector('.activity-panel-flash--danger')) {
+                snapshotPageDirty = true;
+                // Le delta propre a déjà été appliqué par AppSnapshot.mutate.
+            }
         } catch (error) {
             if (error.name === 'AbortError') return;
             if (button) button.disabled = false;
@@ -360,8 +379,10 @@
 
     // Le badge mobile se met à jour sans recharger toute la page. La requête
     // est volontairement légère et suspendue quand l'onglet est masqué.
-    window.setTimeout(refreshMessageBadge, 1200);
-    window.setInterval(refreshMessageBadge, 30000);
+    if (!window.AppSnapshot?.enabled) {
+        window.setTimeout(refreshMessageBadge, 1200);
+        window.setInterval(refreshMessageBadge, 30000);
+    }
     window.addEventListener('focus', refreshMessageBadge);
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) refreshMessageBadge();

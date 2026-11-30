@@ -84,7 +84,7 @@
         {% set en_retard = (o.statut=='en_cours' and o.date_echeance and o.date_echeance < today) %}
         {% set initials = (o.emp_prenom[:1] ~ o.emp_nom[:1]) if (o.emp_prenom and o.emp_nom) else '?' %}
         {% set jours = ((o.date_echeance - today).days) if (o.date_echeance and o.statut=='en_cours') else 0 %}
-        <a href="{{ url_for('objectifs.objectif_detail', oid=o.id) }}"
+        <a data-snapshot-key="{{ o.id|default(loop.index) }}" data-snapshot-record href="{{ url_for('objectifs.objectif_detail', oid=o.id) }}"
            class="obj-card prio-{{ o.priorite }} {% if o.statut in ('atteint','non_atteint','annule') %}done{% endif %} {% if en_retard %}retard{% endif %}"
            data-title="{{ o.titre|lower }}">
           <div class="obj-card-acc"></div>
@@ -126,7 +126,7 @@
       Aucun objectif ne correspond à votre recherche.
     </p>
     {% else %}
-      <div class="rc-empty">
+      <div class="rc-empty" data-snapshot-empty>
         <div style="font-size:2.3rem;margin-bottom:8px;">{{ icon('target', '1em') }}</div>
         Aucun objectif dans ce périmètre.<br>
         <a href="{{ url_for('objectifs.objectif_nouveau') }}" style="color:#b45309;font-weight:700;" class="js-modal-form" data-modal-title="Nouvel objectif">Créer le premier objectif</a>.
@@ -155,8 +155,15 @@ window.AppPage.ready(function () {
   var clear = document.getElementById('objSearchClear');
   var cards = document.querySelectorAll('#objList .obj-card');
   var noResult = document.getElementById('objNoResult');
-  if (!input || !cards.length) return;
+  if (!input || (!cards.length && !window.AppSnapshot?.ready)) return;
   input.addEventListener('input', function () {
+    if (window.AppSnapshot?.ready) {
+      var target = new URL(window.location.href);
+      target.searchParams.set('q', input.value.trim());
+      target.searchParams.delete('page');
+      window.AppNavigation.visit(target.href, {replace: true, focusId: 'objSearch'});
+      return;
+    }
     var q = input.value.trim().toLowerCase();
     clear.hidden = !q;
     var visible = 0;

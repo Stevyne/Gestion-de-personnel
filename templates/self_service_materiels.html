@@ -26,7 +26,7 @@
     </thead>
     <tbody>
     {% for a in attributions %}
-    <tr>
+    <tr data-snapshot-key="{{ a.id|default(loop.index) }}" data-snapshot-record>
       <td data-label="Matériel">{{ a.materiel_nom }}
         <div class="wf-meta">{{ a.categorie or '—' }}{% if a.exemplaire_numero %} · {{ icon('tag', '1em') }} {{ a.exemplaire_numero }}{% endif %}</div>
       </td>

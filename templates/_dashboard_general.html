@@ -22,12 +22,12 @@
     </div>
     {% if peut_voir_salaires %}
     <div class="stat-card">
-      <div class="stat-value" data-kpi="salary">{{ "%.0f"|format(salaire_moyen) }} Ar</div>
+      <div class="stat-value" data-kpi="salary" data-snapshot-formula data-snapshot-sum="{{ personnel_sommes.salaire_somme }}" data-snapshot-count="{{ personnel_sommes.salaire_nombre }}" data-snapshot-unit=" Ar">{{ "%.0f"|format(salaire_moyen) }} Ar</div>
       <div class="stat-label">{{ icon('wallet', '1em') }} Salaire moyen</div>
     </div>
     {% endif %}
     <div class="stat-card">
-      <div class="stat-value" data-kpi="attendance-rate">{{ taux_presence }}%</div>
+      <div class="stat-value" data-kpi="attendance-rate" data-snapshot-formula data-snapshot-sum="{{ total_presences_aujourdhui }}" data-snapshot-count="{{ total_employes }}" data-snapshot-scale="100" data-snapshot-decimals="1" data-snapshot-trim="1" data-snapshot-unit="%">{{ taux_presence }}%</div>
       <div class="stat-label">{{ icon('calendar', '1em') }} Présence aujourd’hui</div>
     </div>
     <div class="stat-card">
@@ -35,7 +35,7 @@
       <div class="stat-label">{{ icon('clock', '1em') }} Heures pointées ce mois</div>
     </div>
     <div class="stat-card">
-      <div class="stat-value" data-kpi="seniority">{{ anciennete_moyenne }} an(s)</div>
+      <div class="stat-value" data-kpi="seniority" data-snapshot-formula data-snapshot-sum="{{ personnel_sommes.anciennete_somme }}" data-snapshot-count="{{ personnel_sommes.anciennete_nombre }}" data-snapshot-scale="0.0027378507871321013" data-snapshot-decimals="1" data-snapshot-unit=" an(s)">{{ anciennete_moyenne }} an(s)</div>
       <div class="stat-label">{{ icon('calendar', '1em') }} Ancienneté moyenne</div>
     </div>
   </div>
@@ -46,7 +46,7 @@
     <div class="delay-title"><span>{{ icon('alert', '1em') }}</span><strong>Retards aujourd’hui</strong><b>{{ nb_retards }}</b></div>
     <div class="delay-list">
       {% for r in retards_aujourdhui[:5] %}
-      <span><strong>{{ r.prenom }} {{ r.nom }}</strong> +{{ r.retard_minutes }} min</span>
+      <span data-snapshot-key="{{ r.id|default(loop.index) }}" data-snapshot-record><strong>{{ r.prenom }} {{ r.nom }}</strong> +{{ r.retard_minutes }} min</span>
       {% endfor %}
       {% if nb_retards > 5 %}<span>+ {{ nb_retards - 5 }} autre(s)</span>{% endif %}
     </div>
@@ -154,7 +154,7 @@
     <div class="table-container">
       <table>
         <thead><tr><th>Département</th><th>Employés</th><th>Part</th></tr></thead>
-        <tbody>{% for dept in dept_stats %}<tr><td data-label="Département"><strong>{{ dept.nom }}</strong></td><td data-label="Employés">{{ dept.nb_employes }}</td><td data-label="Part">{{ dept.pourcentage }}%</td></tr>{% else %}<tr><td colspan="3">Aucune donnée</td></tr>{% endfor %}</tbody>
+        <tbody>{% for dept in dept_stats %}<tr data-snapshot-key="{{ dept.nom|default(loop.index) }}"><td data-label="Département"><strong>{{ dept.nom }}</strong></td><td data-label="Employés">{{ dept.nb_employes }}</td><td data-label="Part">{{ dept.pourcentage }}%</td></tr>{% else %}<tr><td colspan="3">Aucune donnée</td></tr>{% endfor %}</tbody>
       </table>
     </div>
   </section>
@@ -164,7 +164,7 @@
   <section class="dashboard-section">
     <div class="section-title"><h2>{{ icon('calendar', '1em') }} Activité récente</h2><span>{{ dashboard_scope.label }}</span></div>
     <div class="recent-grid">
-      <div><h3>Derniers pointages</h3>{% for p in recent_presences %}<p>{{ p.prenom }} {{ p.nom }} — {{ p.date }}{% if p.heure_arrivee %} · <strong>arrivée {{ (p.heure_arrivee|string)[:5] }}</strong>{% endif %}</p>{% else %}<p class="muted">Aucun</p>{% endfor %}</div>
-      <div><h3>Dernières demandes de congé</h3>{% for c in recent_conges %}<p>{{ c.prenom }} {{ c.nom }} — {{ c.date_debut }} ({{ c.statut }})</p>{% else %}<p class="muted">Aucune</p>{% endfor %}</div>
+      <div><h3>Derniers pointages</h3>{% for p in recent_presences %}<p data-snapshot-key="{{ p.id|default(loop.index) }}" data-snapshot-record>{{ p.prenom }} {{ p.nom }} — {{ p.date }}{% if p.heure_arrivee %} · <strong>arrivée {{ (p.heure_arrivee|string)[:5] }}</strong>{% endif %}</p>{% else %}<p class="muted">Aucun</p>{% endfor %}</div>
+      <div><h3>Dernières demandes de congé</h3>{% for c in recent_conges %}<p data-snapshot-key="{{ c.id|default(loop.index) }}" data-snapshot-record>{{ c.prenom }} {{ c.nom }} — {{ c.date_debut }} ({{ c.statut }})</p>{% else %}<p class="muted">Aucune</p>{% endfor %}</div>
     </div>
   </section>

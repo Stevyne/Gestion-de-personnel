@@ -14,7 +14,7 @@
   {% endif %}
   <div class="table-container"><table>
     <thead><tr><th>Employé</th><th>Type / référence</th><th>Période</th><th>Échéance</th><th>Statut</th><th></th></tr></thead>
-    <tbody>{% for c in contrats %}<tr>
+    <tbody>{% for c in contrats %}<tr data-snapshot-key="{{ c.id|default(loop.index) }}" data-snapshot-record>
       <td data-label="Employé"><strong>{{ c.prenom }} {{ c.nom }}</strong><div class="wf-meta">{{ c.departement or '—' }}</div></td>
       <td data-label="Type"><strong>{{ c.type_contrat|upper }}</strong><div class="wf-meta">{{ c.reference or 'Sans référence' }}</div></td>
       <td data-label="Période">{{ c.date_debut }} → {{ c.date_fin or 'indéterminée' }}</td>

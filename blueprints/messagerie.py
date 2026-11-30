@@ -13,6 +13,8 @@ fabrique pour éviter tout import circulaire avec ``app.py``.
 
 import psycopg2
 
+from services.prechargement_contexte import en_prechargement, taille_prechargement
+
 from flask import (Blueprint, abort, flash, jsonify, redirect, render_template,
                     request, session, url_for)
 from werkzeug.utils import secure_filename
@@ -428,7 +430,7 @@ def creer_blueprint_messagerie(deps):
         role = session.get('role', 'employe')
         page_messages = max(1, min(request.args.get('page_messages', 1, type=int),
                                    MAX_PAGES_MESSAGES))
-        limite_messages = page_messages * MESSAGES_PAR_PAGE
+        limite_messages = taille_prechargement(page_messages * MESSAGES_PAR_PAGE)
         with db_cursor(commit=True) as (conn, cur):
             cur.execute("SELECT * FROM conversations WHERE id = %s", (id,))
             conv = cur.fetchone()
@@ -461,18 +463,19 @@ def creer_blueprint_messagerie(deps):
             messages = list(reversed(messages_desc[:limite_messages]))
 
             dernier_id = messages[-1]['id'] if messages else None
-            if conv['type'] == 'annonce':
-                if dernier_id:
-                    cur.execute("""
-                        INSERT INTO annonce_lues (conversation_id, user_id)
-                        VALUES (%s, %s) ON CONFLICT (conversation_id, user_id) DO NOTHING
-                    """, (id, user_id))
-            else:
-                if dernier_id:
-                    cur.execute("""
-                        UPDATE conversation_membres SET dernier_message_lu_id = %s
-                        WHERE conversation_id = %s AND user_id = %s
-                    """, (dernier_id, id, user_id))
+            if not en_prechargement():
+                if conv['type'] == 'annonce':
+                    if dernier_id:
+                        cur.execute("""
+                            INSERT INTO annonce_lues (conversation_id, user_id)
+                            VALUES (%s, %s) ON CONFLICT (conversation_id, user_id) DO NOTHING
+                        """, (id, user_id))
+                else:
+                    if dernier_id:
+                        cur.execute("""
+                            UPDATE conversation_membres SET dernier_message_lu_id = %s
+                            WHERE conversation_id = %s AND user_id = %s
+                        """, (dernier_id, id, user_id))
 
             membres = []
             if conv['type'] in ('prive', 'groupe'):

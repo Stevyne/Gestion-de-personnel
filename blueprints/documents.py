@@ -3,6 +3,8 @@
 from datetime import date, datetime, timedelta
 import os
 
+from services.prechargement_contexte import taille_prechargement
+
 from flask import (Blueprint, flash, redirect, render_template, request,
                    send_file, session, url_for)
 import psycopg2
@@ -131,7 +133,7 @@ def creer_blueprint_documents(deps):
             FROM documents d
             LEFT JOIN employes e ON d.employe_id = e.id
             WHERE {document_scope}
-            ORDER BY d.date_upload DESC LIMIT 80
+            ORDER BY d.date_upload DESC LIMIT {taille_prechargement(80)}
         """, document_scope_params)
         docs = cur.fetchall()
 

@@ -150,7 +150,8 @@
     document.addEventListener('click', event => {
         if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
         const link = event.target.closest('a[href]');
-        if (!link) return;
+        const control = event.target.closest('button, input, select, textarea, form');
+        if (!link || (control && control !== link && link.contains(control))) return;
         window.setTimeout(() => {
             if (event.defaultPrevented || link.closest('[data-no-loading]')
                 || link.hasAttribute('download') || !sameWindow(link.getAttribute('target'))) return;
@@ -181,7 +182,12 @@
     // Les fetch non suivis (polling) restent silencieux. Aucun prototype natif
     // n'est remplacé ; l'API existante des popups et panneaux reste identique.
     window.AppLoading = Object.freeze({start, navigate});
-    window.addEventListener('pageshow', reset);
+    window.addEventListener('pageshow', event => {
+        // pageshow initial arrive après DOMContentLoaded : ne pas annuler
+        // l'opération de préchargement qui possède encore son propre jeton.
+        if (!event?.persisted && window.AppSnapshot?.loading) return;
+        reset();
+    });
     if (document.readyState !== 'complete') {
         const done = start();
         window.addEventListener('load', done, {once: true});

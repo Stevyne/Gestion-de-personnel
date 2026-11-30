@@ -32,7 +32,7 @@
             </thead>
             <tbody>
                 {% for s in soldes %}
-                <tr>
+                <tr data-snapshot-key="{{ s.employe_id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Employé"><strong>{{ s.prenom }} {{ s.nom }}</strong></td>
                     <td data-label="Jours acquis">
                         <form action="{{ url_for('update_solde_conges', employe_id=s.employe_id) }}" method="post" style="display:flex; gap:6px; align-items:center;">

@@ -77,7 +77,7 @@
             </thead>
             <tbody>
                 {% for c in campagnes %}
-                <tr>
+                <tr data-snapshot-key="{{ c.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Référence"><strong>{{ c.reference or ('INV-' ~ c.id) }}</strong></td>
                     <td data-label="Département">{{ c.departement_nom or '—' }}</td>
                     <td data-label="Avancement">

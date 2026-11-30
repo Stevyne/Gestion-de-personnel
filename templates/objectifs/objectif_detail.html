@@ -151,7 +151,7 @@
             {% set classe = 'auteur-employe' %}
             {% if p.auteur_nom in ['admin','rh'] %}{% set classe = 'auteur-rh' %}
             {% elif p.auteur_nom == 'manager' %}{% set classe = 'auteur-manager' %}{% endif %}
-            <div class="obj-point {{ classe }}">
+            <div data-snapshot-key="{{ p.id|default(loop.index) }}" data-snapshot-record class="obj-point {{ classe }}">
               <div class="obj-point-marker"><span class="obj-point-dot"></span></div>
               <div class="obj-point-body">
                 <div class="who">

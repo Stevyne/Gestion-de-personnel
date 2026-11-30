@@ -275,7 +275,7 @@
                 {% if documents %}
                 <div style="display:flex; flex-direction:column; gap:8px;">
                     {% for d in documents %}
-                    <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; background:#f8fafc; border-radius:10px;">
+                    <div data-snapshot-key="{{ d.id|default(loop.index) }}" data-snapshot-record style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; background:#f8fafc; border-radius:10px;">
                         <div>
                             <strong>{{ d.titre }}</strong>
                             <div style="font-size:0.8rem; color:#64748b;">
@@ -296,7 +296,7 @@
                     {% endfor %}
                 </div>
                 {% else %}
-                <p style="color:#94a3b8; text-align:center; padding:12px 0;">Aucun document pour cet employé.</p>
+                <p data-snapshot-empty style="color:#94a3b8; text-align:center; padding:12px 0;">Aucun document pour cet employé.</p>
                 {% endif %}
             </div>
             {% endif %}

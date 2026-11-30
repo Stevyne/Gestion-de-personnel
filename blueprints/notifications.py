@@ -1,5 +1,7 @@
 """Centre de notifications de l'utilisateur connecté."""
 
+from services.prechargement_contexte import en_prechargement
+
 from flask import Blueprint, flash, redirect, render_template, request, session, url_for
 
 
@@ -17,7 +19,7 @@ def creer_blueprint_notifications(deps):
     @bp.route('/notifications')
     @login_required
     def notifications():
-        notifs = get_all_notifications(session.get('user_id'), limit=30)
+        notifs = get_all_notifications(session.get('user_id'), limit=None if en_prechargement() else 30)
         if _panel_mode():
             return render_template(
                 'notifications_panel.html', notifications=notifs,

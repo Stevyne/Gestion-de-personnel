@@ -47,7 +47,7 @@
       <div class="skill-emp-grid">
         {% for ec in competences %}
           {% set label, cls = libelle_niveau(ec.niveau) %}
-          <div class="skill-row" id="skill-{{ ec.id }}">
+          <div data-snapshot-key="{{ ec.id|default(loop.index) }}" data-snapshot-record class="skill-row" id="skill-{{ ec.id }}">
             <div class="top">
               <div>
                 <strong>

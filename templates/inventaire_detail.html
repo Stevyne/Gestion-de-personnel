@@ -95,7 +95,7 @@
             </thead>
             <tbody>
                 {% for l in lignes %}
-                <tr>
+                <tr data-snapshot-key="{{ l.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Matériel">
                         <a href="{{ url_for('parc.view_materiel', id=l.materiel_id) }}">{{ l.materiel_nom }}</a>
                         <small style="color:#94a3b8;">({{ l.unite or 'unité' }})</small>

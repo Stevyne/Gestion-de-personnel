@@ -24,7 +24,7 @@
   </div>
   <nav class="dashboard-tabs" data-dashboard-nav aria-label="Tableaux de bord">
     {% for tab in dashboard_tabs %}
-    <a id="dashboard-tab-{{ tab.name }}" href="{{ url_for(tab.endpoint) }}"
+    <a data-snapshot-key="{{ tab.name|default(loop.index) }}" id="dashboard-tab-{{ tab.name }}" href="{{ url_for(tab.endpoint) }}"
        class="{{ 'active' if dashboard_actif == tab.name }}"
        data-dashboard-tab="{{ tab.name }}" data-title="{{ tab.title }}"
        data-document-title="{{ tab.title }} · TeamSphere" data-description="{{ tab.description }}"
@@ -36,7 +36,7 @@
     <a href="{{ url_for(active_tab.endpoint) }}" data-dashboard-refresh data-native-navigation>{{ icon('refresh', 13) }} Actualiser</a>
   </div>
   {% for tab in dashboard_tabs %}
-  <section id="dashboard-panel-{{ tab.name }}" class="dashboard-tabpanel"
+  <section data-snapshot-key="{{ tab.name|default(loop.index) }}" id="dashboard-panel-{{ tab.name }}" class="dashboard-tabpanel"
            data-dashboard-panel="{{ tab.name }}" aria-labelledby="dashboard-tab-{{ tab.name }}"
            {% if dashboard_actif != tab.name %}hidden{% endif %}>
     {% if tab.name == 'general' %}
@@ -44,13 +44,20 @@
     {% else %}
       <div class="role-dashboard-grid">
         {% for label,value,icone in tab.cards %}
-        <section class="role-dashboard-card"><h3>{{ icon(icone, '1em') }} {{ label }}</h3><div class="role-dashboard-metric"><span>Valeur</span><strong>{{ value }}</strong></div></section>
+        {% set formula = tab.formulas|default({}) %}
+        {% set formula = formula.get(label) %}
+        <section class="role-dashboard-card"><h3>{{ icon(icone, '1em') }} {{ label }}</h3><div class="role-dashboard-metric"><span>Valeur</span><strong{% if formula %} data-snapshot-formula data-snapshot-sum="{{ formula.sum }}" data-snapshot-count="{{ formula.count }}" data-snapshot-scale="{{ formula.scale }}" data-snapshot-decimals="{{ formula.decimals }}" data-snapshot-grouped="{{ '1' if formula.grouped else '0' }}" data-snapshot-unit="{{ formula.unit }}"{% endif %}>{{ value }}</strong></div></section>
         {% endfor %}
       </div>
     {% endif %}
   </section>
   {% endfor %}
 </div>
+<script id="appDashboardCharts" type="application/json" data-snapshot-additive>{
+{% for name,series in [('tendance',chart_tendance),('presences',chart_presences_jour),('conges',chart_conges),('departements',chart_departements)] %}
+{{ name|tojson }}:[{% for label in series.labels %}{"label":{{ label|tojson }},"value":{{ series.valeurs[loop.index0]|tojson }}}{% if not loop.last %},{% endif %}{% endfor %}]{% if not loop.last %},{% endif %}
+{% endfor %}}
+</script>
 <script>
 window.AppPage.ready(function () {
   if (typeof Chart === 'undefined') return;
@@ -66,13 +73,16 @@ window.AppPage.ready(function () {
   if (general.hidden) return;
   if (charts.length) { charts.forEach(instance=>instance.resize()); return; }
   Chart.defaults.font.family = "'Inter',system-ui,sans-serif"; Chart.defaults.color='#475569';
+  const values = JSON.parse(document.getElementById('appDashboardCharts').textContent);
+  const labels = name => values[name].map(row => row.label);
+  const numbers = name => values[name].map(row => row.value);
   const colors={green:'#16a34a',red:'#dc2626',yellow:'#ca8a04',blue:'#2563eb'};
   const donut={animation:false,responsive:true,maintainAspectRatio:false,cutout:'58%',plugins:{legend:{position:'bottom',labels:{boxWidth:12,usePointStyle:true}}}};
   function chart(id, config){const el=document.getElementById(id);if(el)charts.push(new Chart(el,config));}
-  chart('chartTendance',{type:'line',data:{labels:{{ chart_tendance.labels|tojson }},datasets:[{data:{{ chart_tendance.valeurs|tojson }},borderColor:colors.blue,backgroundColor:'rgba(37,99,235,.1)',fill:true,tension:.3,pointRadius:2}]},options:{animation:false,responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0}}}}});
-  chart('chartPresencesJour',{type:'doughnut',data:{labels:{{ chart_presences_jour.labels|tojson }},datasets:[{data:{{ chart_presences_jour.valeurs|tojson }},backgroundColor:[colors.green,colors.red,colors.yellow],borderWidth:0}]},options:donut});
-  chart('chartConges',{type:'doughnut',data:{labels:{{ chart_conges.labels|tojson }},datasets:[{data:{{ chart_conges.valeurs|tojson }},backgroundColor:[colors.yellow,colors.green,colors.red],borderWidth:0}]},options:donut});
-  chart('chartDepartements',{type:'bar',data:{labels:{{ chart_departements.labels|tojson }},datasets:[{data:{{ chart_departements.valeurs|tojson }},backgroundColor:colors.blue,borderRadius:6}]},options:{animation:false,responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0}}}}});
+  chart('chartTendance',{type:'line',data:{labels:labels('tendance'),datasets:[{data:numbers('tendance'),borderColor:colors.blue,backgroundColor:'rgba(37,99,235,.1)',fill:true,tension:.3,pointRadius:2}]},options:{animation:false,responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0}}}}});
+  chart('chartPresencesJour',{type:'doughnut',data:{labels:labels('presences'),datasets:[{data:numbers('presences'),backgroundColor:[colors.green,colors.red,colors.yellow],borderWidth:0}]},options:donut});
+  chart('chartConges',{type:'doughnut',data:{labels:labels('conges'),datasets:[{data:numbers('conges'),backgroundColor:[colors.yellow,colors.green,colors.red],borderWidth:0}]},options:donut});
+  chart('chartDepartements',{type:'bar',data:{labels:labels('departements'),datasets:[{data:numbers('departements'),backgroundColor:colors.blue,borderRadius:6}]},options:{animation:false,responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{precision:0}}}}});
   }
   root.addEventListener('dashboard:tabchange', event=>{
     if(event.detail.tab==='general' && frame===null) frame=requestAnimationFrame(()=>{

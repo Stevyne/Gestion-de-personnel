@@ -57,7 +57,7 @@
             </thead>
             <tbody>
                 {% for p in presences %}
-                <tr>
+                <tr data-snapshot-key="{{ p.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Date"><strong>{{ p.date }}</strong></td>
                     <td data-label="Employé">{{ p.prenom }} {{ p.nom }}</td>
                     <td data-label="Arrivée">{{ p.heure_arrivee or '—' }}</td>
@@ -86,7 +86,7 @@
             </thead>
             <tbody>
                 {% for c in conges %}
-                <tr>
+                <tr data-snapshot-key="{{ c.id|default(loop.index) }}" data-snapshot-record>
                     <td data-label="Employé">{{ c.prenom }} {{ c.nom }}</td>
                     <td data-label="Type">{{ c.type_conge }}</td>
                     <td data-label="Dates">{{ c.date_debut }} → {{ c.date_fin }}</td>

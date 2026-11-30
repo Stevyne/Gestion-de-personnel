@@ -26,7 +26,7 @@
             <div class="stat-label">Employés actifs</div>
         </div>
         <div class="stat-card">
-            <div class="stat-value">{{ "%.0f"|format(stats.salaire_moyen) }} Ar</div>
+            <div class="stat-value" data-snapshot-formula data-snapshot-sum="{{ stats.salaire_somme }}" data-snapshot-count="{{ stats.salaire_nombre }}" data-snapshot-unit=" Ar">{{ "%.0f"|format(stats.salaire_moyen) }} Ar</div>
             <div class="stat-label">Salaire mensuel brut moyen</div>
         </div>
         <div class="stat-card">
@@ -112,7 +112,7 @@
                 </thead>
                 <tbody>
                     {% for emp in employes %}
-                    <tr>
+                    <tr data-snapshot-key="{{ emp.id|default(loop.index) }}" data-snapshot-record>
                         <td data-label="Employé">
                             <div class="employee-cell">
                                 {% if emp.photo %}

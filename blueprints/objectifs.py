@@ -23,6 +23,8 @@ Politique d'accès :
 """
 from datetime import date, datetime
 
+from services.prechargement_contexte import taille_prechargement
+
 from flask import (
     Blueprint, abort, flash, redirect, render_template, request,
     session, url_for,
@@ -252,7 +254,7 @@ def creer_blueprint_objectifs(deps):
         filtre_employe = request.args.get('employe_id', type=int)
         filtre_miens = request.args.get('miens') == '1'
         page = max(1, request.args.get('page', 1, type=int))
-        per_page = 20
+        per_page = taille_prechargement(20)
 
         with db_cursor() as (conn, cur):
             ids = _scope_employes_ids(cur)

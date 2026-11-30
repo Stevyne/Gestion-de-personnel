@@ -1,201 +1,222 @@
-# Navigation rapide entre les pages
+# Navigation et préchargement initial complet
 
-## Ce que le correctif apporte
+## Comportement livré
 
-Un clic normal vers une page de lecture de l’application conserve l’en-tête,
-le tiroir mobile, les fenêtres de confirmation et le panneau d’activité.
-Seul le contenu de `<main id="appMain">` est remplacé après un GET authentifié.
-Cela évite de reconstruire toute l’interface et de réinitialiser son polling.
-Les filtres GET, la pagination, Précédent/Suivant, les titres et le focus sont suivis.
+Après la connexion ou le rechargement du document, TeamSphere prépare une **copie
+privée en mémoire de toutes les lectures autorisées au compte**. Le voile initial
+reste affiché pendant la réception et la préparation de cet ensemble. La copie
+ne devient utilisable qu'après réception du marqueur final de succès : une
+interruption ou un dépassement de budget ne valide jamais une première page ou
+un ensemble partiel.
 
-**Ce n’est pas un préchargement de toute la base.** Chaque nouvelle page demande
-ses données au serveur. Les requêtes SQL et les contrôles métier restent ceux
-des routes existantes ; ce correctif ne promet donc pas un affichage instantané,
-un fonctionnement hors ligne, ni une diminution du temps SQL. Le serveur rend
-encore le template HTML complet, puis en extrait la partie utile. Le gain visé
-concerne surtout le transfert et la reconstruction du document côté navigateur.
+Une fois cette préparation terminée :
 
-Les onglets **Général / RH / Parc / Direction** sont différents : leurs panneaux
-autorisés sont déjà dans le DOM du dashboard et continuent à basculer sans réseau
-ni voile. [Détails du dashboard](dashboard-onglets.md).
+- les pages, fiches, formulaires de lecture, popups et panneaux d'activité se
+  montent depuis la copie, sans nouveau GET de page, script, style ou avatar ;
+- recherche globale, filtres, tri et pagination utilisent les ensembles complets
+  déjà reçus, et non seulement les lignes de la première pagination ;
+- le calendrier et les soldes acceptent aussi des années non proposées dans le
+  sélecteur initial ; le calcul conserve les règles et arrondis du serveur ;
+- une **action POST** reste envoyée au serveur pour contrôle et enregistrement.
+  Sa réponse met à jour la copie avec les seuls changements de cette action ;
+- les écritures d'autres utilisateurs restent invisibles dans la copie jusqu'au
+  bouton **Actualiser les données** ou à un rechargement explicite du document ;
+- aucun polling de messages/notifications ne resynchronise silencieusement les
+  données. Leurs compteurs changent avec les actions propres ou une actualisation.
 
-## Périmètre
+L'en-tête, le tiroir mobile, les confirmations et le panneau d'activité restent
+en place ; seul `<main id="appMain">` change. Titres, focus, ancres,
+Précédent/Suivant et défilement sont conservés par le contrôleur de navigation.
+Les onglets du dashboard restent locaux et ne déclenchent aucun voile.
 
-La liste blanche couvre les **83 endpoints GET de lecture** du projet :
+**Hors ligne**, les lectures de la copie déjà chargée restent possibles. Les
+écritures ne sont pas mises en file d'attente : une erreur de POST est signalée,
+sans repli GET ni resoumission automatique. Ce n'est pas une application installée
+hors ligne : il faut le réseau pour ouvrir une nouvelle session ou un nouveau
+document, actualiser la copie, enregistrer une action ou télécharger un fichier.
 
-- Employés et fiches, départements, contrats, départs ;
-- présences, historique, absences et justificatifs ;
-- congés, permissions, soldes, calendrier, espace personnel ;
-- documents, recherche et rapports HTML ;
-- matériels, exemplaires, inventaires, maintenance, prestataires ;
-- compétences, objectifs et leurs formulaires ;
-- recrutement : demandes, offres, candidats, candidatures, entretiens, évaluations ;
-- utilisateurs, inscription, profil, messagerie et notifications en page complète ;
-- les quatre URL d’entrée du dashboard.
+## Périmètre et exceptions explicites
 
-Un endpoint éligible n’est **pas** une permission : chaque rôle ne voit et
-n’atteint que les écrans déjà autorisés. Les identifiants de détail continuent
-à être vérifiés côté serveur. Le journal d’audit reste invisible hors admin.
+La liste blanche `READ_ENDPOINTS` comprend les écrans de lecture et leurs
+formulaires : employés et fiches, départements, contrats et départs ; présences,
+historique, absences et justificatifs ; congés, permissions, soldes et calendrier ;
+espace personnel, documents, recherche et rapports HTML ; stock, exemplaires,
+inventaires, maintenance et prestataires ; compétences et objectifs ; recrutement ;
+comptes, profil, messagerie, notifications et les quatre entrées du dashboard.
+Les raccourcis redirigeant vers une liste, y compris les résultats de recherche
+« département → matériels », sont résolus dans la copie.
 
-Les effets de **consultation** préexistants sont conservés : ouvrir une
-conversation la marque comme lue ; ouvrir l’aperçu d’une fiche de paie consigne
-sa génération dans l’audit. Ces GET ne créent ni paiement ni fiche enregistrée.
-Ils restent éligibles car aucune consultation n’est anticipée : un clic, un
-retour dans l’historique ou un réessai refait réellement le GET, comme un
-rechargement. Annuler le fetch n’annule pas un effet déjà exécuté sur le serveur.
+Les limites de pagination des listes, de notifications, de messages, de documents
+et de mouvements sont levées **uniquement pendant la construction interne**.
+Les blocs volontairement synthétiques des dashboards et de l'accueil personnel
+restent des aperçus ; leurs listes complètes liées sont également préparées.
+L'index global contient tous les résultats des catégories de la recherche
+existante. L'autocomplétion n'en affiche que quatre par groupe ; la page complète
+filtre l'index entier. Chaque résultat possède une identité stable, même quand
+plusieurs documents ou comptes partagent la même URL de destination.
 
-### Ce qui reste volontairement natif
+Ne sont pas transformés en lectures locales :
 
-- **POST et actions métier** : création, modification, suppression, pointage,
-  décisions, uploads, changements de mot de passe, etc. Aucun POST n’est rejoué
-  par ce contrôleur. Les popups et le panneau gardent leur gestionnaire AJAX.
-- Connexion et déconnexion ; exports PDF/Excel, pièces jointes, avatars,
-  API JSON, étiquettes et impressions.
-- URLs comportant `modal`, `panel`, `print`, `download` ou `attachment`.
-- Liens externes, `target`, téléchargements, clics Ctrl/Cmd/Maj/Alt, ancres
-  internes, liens dotés d’un gestionnaire `onclick` ou marqués comme natifs.
-- Un formulaire envoyé directement avec `form.submit()` conserve son comportement
-  natif ; les formulaires GET avec soumission normale ou `requestSubmit()` sont suivis.
+- connexion/déconnexion, ouvertures explicites d'un nouveau document/onglet et
+  liens marqués `data-native-navigation` ;
+- exports PDF/Excel, pièces jointes, téléchargements et impressions dédiées.
+  Ils restent des demandes explicites au serveur, recontrôlent les droits et
+  peuvent donc refléter la base courante ; leurs fichiers ne sont pas tous
+  téléchargés au démarrage ;
+- endpoints techniques ou nouvelles routes non auditées pour l'instantané.
 
-Sans JavaScript, avec le contrôleur absent ou une vue non compatible, les vrais
-liens et les routes Flask restent utilisables. Les formulaires et exports ne
-sont pas convertis en fausses pages locales.
+L'aperçu HTML personnalisé d'un reçu de paie est, lui, local : montant, lettres,
+sections et dates proviennent des données figées et de la saisie. Le bouton PDF
+reste un export serveur explicite.
 
-## Sécurité et données
+Sans JavaScript, les liens et formulaires Flask classiques restent disponibles.
+`PRELOAD_ENABLED=false` est un **mode de repli opérateur** : il rétablit la
+navigation progressive antérieure, avec GET à chaque visite. Il ne fournit pas
+les garanties de copie figée décrites ici et ne s'active pas automatiquement en
+cas d'erreur de préchargement.
 
-`services/navigation.py` ne remplace aucune vue ni aucun décorateur. L’ordre est :
-contrôles habituels de session/rôle/département → garde de navigation → vue →
-masquage ACL du HTML → extraction du fragment. Comme Flask exécute les
-`after_request` dans l’ordre inverse, `configurer_navigation(app)` doit rester
-**enregistré avant le masqueur de liens**.
+## Construction serveur et publication atomique
 
-La requête rapide porte :
+`services/prechargement.py` redispatche les vues Flask dans leurs contrôles
+habituels de session, rôle et département. Il n'utilise ni compte technique,
+ni appel HTTP serveur→serveur, ni contexte Jinja brut sérialisé.
 
-- `X-App-Navigation: 1` ;
-- `X-App-Identity: identifiant-utilisateur:rôle` ;
-- `X-App-Version: empreinte-de-la-coque`.
+La requête initiale porte :
 
-L’identité est un repère de cohérence, **pas un jeton d’authentification**.
-Le cookie signé et les vérifications serveur restent obligatoires. Le rôle est
-relu en base avant la garde, comme auparavant. Session expirée, compte changé
-dans un autre onglet, rôle modifié ou version différente provoquent un véritable
-rechargement, sans injection du nouveau contenu privé dans l’ancienne coque.
-Une révocation de session conserve le contrôle existant du registre de sessions.
-
-Les réponses de navigation, et le HTML natif des pages éligibles, sont
-`Cache-Control: private, no-store` avec `Vary` sur les en-têtes de navigation et
-le cookie. Aucun cache applicatif de pages/données privées, stockage local,
-Service Worker, préchargement au survol ou cache partagé de statistiques n’est ajouté.
-Le navigateur peut réutiliser les **ressources statiques** comme auparavant.
-Seule la liste des motifs de routes, dépourvue de données métier, est mémoïsée
-côté serveur par rôle.
-
-La version est calculée au démarrage à partir des templates, JS et CSS. Déployer
-les fichiers ensemble et redémarrer **tous les workers** pour éviter un mélange
-d’anciennes/nouvelles coques. La CSP reste inchangée : aucun `unsafe-eval`, CDN,
-`eval`, `new Function` ou remplacement des prototypes natifs.
-
-Une page déjà affichée n’est pas effacée à distance lors d’une modification des
-droits. Les nouvelles requêtes les revalident ; les onglets locaux du dashboard
-restent la photographie autorisée à leur ouverture, jusqu’à Actualiser. Une
-restauration BFCache tente une revalidation serveur.
-
-## Chargement, erreurs et historique
-
-Le voile bloquant existant démarre immédiatement pour un changement de page.
-Sa fin idempotente est appelée après le chargement du contenu, de ses styles et
-de ses scripts, y compris en cas d’échec ou d’annulation. Les onglets locaux du
-dashboard restent exclus de ce voile.
-
-- Avant remplacement du contenu : erreur réseau/HTTP/CSS ou délai dépassé →
-  page et adresse courantes conservées, message persistant, boutons **Réessayer**
-  et **Ouvrir normalement**. Délai maximal : 30 secondes.
-- Annulation avant remplacement : page conservée, déblocage sans message d’erreur.
-- Nouvelle navigation : l’ancienne réponse n’est pas injectée à sa place.
-- Coque incompatible ou script de vue indisponible après remplacement : repli
-  sur une vraie navigation serveur, plutôt qu’une interface partiellement montée.
-- Précédent/Suivant entre pages refont un GET privé et restaurent le défilement.
-  Les ancres et onglets déjà présents dans le même document restent locaux.
-- Les redirections Flask deviennent des réponses 204 avec `X-App-Redirect` ; le
-  client suit au maximum huit étapes. `X-App-Native-Navigation` demande un repli
-  natif. Le serveur ne rend pas une page cible dans un fetch automatique qui
-  consommerait prématurément ses messages flash.
-
-Le titre de la page est annoncé via une région `aria-live`. Le focus va au titre
-ou retrouve un filtre identifié ; les champs restent dans l’ordre de tabulation.
-Les styles spécifiques sont remplacés sans accumulation. Chart.js est chargé une
-fois par document ; les instances de graphiques sont détruites quand on quitte
-le dashboard et recréées lorsqu’on y revient.
-
-Le compteur silencieux de messages appartient à la coque. Il n’est pas recréé
-à chaque visite. Son polling est suspendu pendant un chargement suivi et une
-requête de compteur en cours est annulée : une réponse tardive ne doit pas
-réécrire un ancien cookie et faire perdre le flash d’un POST récent. Cela corrige
-le scénario POST/204 qui échouait dans la livraison précédente.
-
-## Ajouter une page ou un script
-
-1. Garder une route GET avec ses décorateurs et contrôles habituels.
-2. Étendre `base.html` et utiliser les blocs `content`, `extra_styles`, `extra_scripts`.
-3. N’ajouter l’endpoint à `READ_ENDPOINTS` qu’après audit : pas d’export ni de
-   mutation métier sur GET ; examiner aussi ses éventuels effets de consultation.
-   L’absence de la liste garde la navigation native.
-4. Les scripts de vue doivent être réexécutables. Préférer une IIFE pour éviter
-   les `const` et fonctions globales conservés d’une ancienne page.
-5. Remplacer les initialisations uniquement liées à `DOMContentLoaded` par :
-
-```javascript
-window.AppPage.ready(() => {
-    const root = document.getElementById('appMain');
-    // Brancher les contrôles du nouveau contenu ici.
-    window.AppPage.listen(document, 'keydown', event => {
-        // Écouteur global de CETTE page, retiré à son départ.
-    });
-    window.AppPage.onCleanup(() => {
-        // destroy() des graphiques, clearInterval(), disconnect(), etc.
-    });
-});
+```text
+X-App-Navigation: 1
+X-App-Snapshot: build
+X-App-Identity: identifiant:rôle
+X-App-Version: empreinte-du-code
 ```
 
-`ready` fonctionne au chargement natif et après injection. Le contrôleur ne
-redéclenche **pas** un faux `DOMContentLoaded` global : cela doublerait les
-écouteurs de la coque. `AppPage.dispose()` exécute les nettoyages dans l’ordre
-inverse. Les scripts externes de vue sont chargés séquentiellement ; les
-bibliothèques stables peuvent porter `data-app-once`, pas les initialiseurs
-qui doivent se rebrancher sur le nouveau DOM.
+Le cookie signé et les gardes serveur restent indispensables ; ces en-têtes ne
+sont pas des justificatifs d'autorisation. Le contexte privé
+`teamsphere.prechargement` n'est pas activable par un en-tête HTTP client.
 
-Événements de coque : `app:page-before-change` avant démontage ; `app:page-ready`
-après montage, avec `event.detail.main` et `event.detail.url`. Ne pas y réinstaller
-la recherche globale, les boutons des modales persistantes ni le polling.
+Une transaction PostgreSQL **READ ONLY / REPEATABLE READ** garantit une vue
+cohérente de toutes les lectures du chargement. Les vues internes empruntent la
+même connexion. Pendant cette construction, les GET n'écrivent ni lectures de
+conversations, ni membres d'annonces, ni audit de consultation de paie, ni soldes,
+ni activité de session. Visiter ensuite une page locale n'envoie pas ces effets
+au serveur ; les actions POST explicites, dont « marquer comme lu », restent
+opérantes.
 
-Pour exclure un lien, formulaire, bouton de soumission ou une section :
+Le flux privé NDJSON contient pages, alias, fragments, index et ressources. Les
+scripts, CSS et images de présentation autorisés sont incorporés en mémoire ;
+les URL de ressources CSS sont incorporées côté serveur. Le client prépare un
+nouvel ensemble à part, vérifie son identité, sa version et son achèvement,
+puis publie cet ensemble d'un seul coup. Le HTML est analysé dans des éléments
+`template` inertes afin de ne pas déclencher prématurément un chargement d'image.
 
-```html
-<a href="/employes" data-native-navigation>Ouvrir avec une vraie navigation</a>
-```
+## Actions propres et isolation d'autres sessions
 
-`data-no-loading` reste également respecté. L’API facultative
-`AppNavigation.visit(url)` renvoie une promesse booléenne ; `abort()` annule la
-requête courante ; `busy` indique son activité. Les liens HTML sont à privilégier
-pour conserver le repli sans JS et les clics modifiés.
+Une action suivie porte `X-App-Snapshot-Action: 1`, l'identité et la version de la
+copie. CSRF et les contrôles métier existants restent appliqués.
 
-## Vérifications et limites
+`services/instantane_action.py` :
 
-Tests unitaires et serveur livrés : `tests/test_navigation.py` et
-`tests/js/navigation.test.cjs`. Ils s’ajoutent à la suite existante :
+1. revalide rôle, compte actif, session révoquée et portée avant l'action ;
+2. ouvre une transaction **REPEATABLE READ** et construit un inventaire AVANT ;
+3. exécute l'action avec une façade qui diffère les commits métier ;
+4. construit l'inventaire APRÈS dans la même transaction et calcule le delta ;
+5. ne commet la transaction SQL qu'après construction complète du résultat.
 
-```bash
-# UNIQUEMENT avec une base PostgreSQL de TEST distincte de vos données réelles.
-pytest -q
+Les écritures étrangères déjà présentes sont identiques dans AVANT et APRÈS ;
+celles commises ensuite ne sont pas visibles dans cette transaction. Le client
+fusionne donc sa base figée avec **APRÈS − AVANT**, au lieu de remplacer ses pages
+par le dernier rendu global. Listes/index utilisent des identifiants stables,
+champs et classes/styles une fusion à trois voies, compteurs et graphiques des
+différences, moyennes leurs sommes et dénominateurs. Les nouvelles collections
+vides sont reconstruites sans reprendre les lignes étrangères.
+
+Un échec d'inventaire provoque un rollback SQL et aucune publication partielle.
+Cette atomicité concerne PostgreSQL : elle n'est pas une transaction distribuée
+avec un stockage de fichiers/objets ou un service externe. Une coupure réseau
+après réception d'un POST peut laisser son résultat inconnu côté navigateur :
+**actualiser pour vérifier avant de soumettre à nouveau**.
+
+## Sécurité et durée de vie
+
+- Préchargements, fragments et réponses d'action : `Cache-Control: private,
+  no-store`, avec `Vary` sur cookie et en-têtes de représentation appropriés.
+- Pas de `localStorage`, `sessionStorage`, IndexedDB, Service Worker ni cache
+  partagé de données privées. Fermer/recharger le document abandonne sa copie.
+- Pas de remplacement global de `fetch`, d'`eval`, de `new Function` ni de CDN.
+  La CSP, les ACL, les règles d'avatars et le masquage de liens sont conservés.
+- `configurer_navigation(app)` reste enregistré **avant le masqueur de liens**
+  (les `after_request` s'exécutent dans l'ordre inverse).
+- Identité/version incompatible, retrait de droits, désactivation ou révocation
+  détectés lors d'une action donnent un refus 409 et l'effacement de la copie.
+  Une déconnexion ou un changement de compte signalé par un autre onglet de
+  même origine efface aussi le contenu privé, via `BroadcastChannel`.
+- Sans aucune nouvelle requête, le serveur ne peut pas retirer à distance les
+  données déjà reçues : la révocation est vérifiée au prochain échange serveur.
+  Une restauration BFCache conserve sa copie mémoire sans GET automatique.
+- La version inclut templates, JS, CSS et code serveur. Déployer les fichiers
+  ensemble, redémarrer **tous les workers**, puis actualiser les navigateurs.
+
+## Configuration et capacité
+
+| Variable | Défaut | Effet |
+|---|---:|---|
+| `PRELOAD_ENABLED` | `true` | Active le préchargement complet. |
+| `PRELOAD_MAX_BYTES` | `134217728` | Budget du flux sérialisé, soit 128 Mio. |
+| `PRELOAD_MAX_SECONDS` | `600` | Délai maximal d'un inventaire serveur. |
+
+Un dépassement produit une erreur visible, **jamais une copie réduite**. Le budget
+du flux n'est pas une limite du tas JavaScript : DOM, représentations sources et
+modèles préparés consomment davantage de mémoire. Le navigateur attend au plus
+660 secondes pour le préchargement ; augmenter le budget serveur au-delà exige
+aussi d'adapter ce délai client et les limites des intermédiaires.
+
+Le coût est volontairement payé au démarrage, puis deux inventaires sont
+construits pour chaque action suivie. Ce coût croît avec le nombre de fiches et
+la taille du compte ; il faut le mesurer avec les données réelles. Les mesures
+locales de la livraison ne sont pas un test de charge ni une garantie de délai
+en production. Les réglages Render restent à deux workers/quatre threads ; les
+timeouts du proxy et du serveur doivent être vérifiés pour les gros comptes.
+Aucune dépendance applicative ni migration de schéma supplémentaire n'est requise.
+
+## Erreurs, chargement et API cliente
+
+Le voile couvre la préparation initiale, les actualisations explicites et les
+écritures. Les visites, filtres et panneaux locaux n'en ouvrent pas. Toutes les
+fins suivies sont idempotentes et libérées dans `finally`.
+
+- Flux interrompu/incomplet : erreur persistante avec réessai et actualisation.
+- Fiche absente de la copie ou erreur locale : message, sans GET caché de repli.
+- Action échouée : pas de resoumission automatique et copie non resynchronisée.
+- Réponse obsolète d'une navigation annulée : elle n'est pas montée à la place
+  de la nouvelle page.
+
+Les APIs internes `AppNavigation.visit(url)` et `AppPage.ready/onCleanup` gardent
+leur contrat. Le cycle `app:page-before-change` / `app:page-ready` démonte et
+rebranche les scripts de page, sans faux événement global `DOMContentLoaded`.
+Chart.js reste chargé une fois, ses instances étant détruites à la sortie.
+
+`AppSnapshot` expose notamment `ready`, `loading`, `stats`, `refresh()`,
+`resolve(url)`, `read(url)`, `mutate(url, options)` et `clear()`. Ajouter une vue
+exige d'auditer son accès, les effets de ses GET, ses liens de détail et ses
+ressources ; ajouter des filtres exige des métadonnées et un traitement local.
+Utiliser `requestSubmit()`, non `form.submit()`, pour conserver confirmations,
+validation et interception des actions. Ne pas ajouter de fetch de lecture ni de
+polling à un script de vue sous préchargement.
+
+## Vérifications
+
+Les tests livrés couvrent notamment les périmètres de cinq rôles, l'absence
+d'écriture au préchargement, les jeux au-delà des anciennes limites, le refus
+d'une copie incomplète, les transactions/deltas, les gardes de session et les
+calculs locaux. Commandes sur une **base PostgreSQL de test distincte** :
+
+```sh
+python -m pytest -q
 node --test tests/js/*.test.cjs
 ```
 
-Les fixtures pytest vident leurs tables : **ne jamais pointer DATABASE_URL ou
-TEST_DATABASE_URL sur une base de production**. Les scénarios Chromium locaux
-utilisent une autre base de démonstration, séparée des tests Python.
-
-Le rapport `VERIFICATIONS.json` de la livraison précise les résultats effectifs,
-la couverture des routes, les erreurs simulées et les contrôles d’installation.
-Pas de validation distante, de test de charge, de Firefox/Safari ni de téléphone
-physique. Les mesures locales de taille ou de durée ne sont pas un benchmark de
-production. Gunicorn reste à **2 workers / 4 threads**, scheduler et ACL inchangés.
+Les fixtures vident leurs tables : **ne jamais pointer `DATABASE_URL` ou
+`TEST_DATABASE_URL` sur les données réelles**. Les scénarios Chromium de validation
+utilisent une deuxième base isolée ; résultats effectifs dans `VERIFICATIONS.json`
+de la livraison. Pas de validation distante, charge multiworker, Firefox/Safari
+ou téléphone physique prétendus par ces rapports.

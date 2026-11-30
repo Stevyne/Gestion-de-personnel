@@ -15,7 +15,7 @@
       <thead><tr><th>Employé</th><th>Département</th><th>Statut</th><th>Matériel restant</th><th style="min-width:240px">Action</th></tr></thead>
       <tbody>
       {% for e in employes %}
-      <tr>
+      <tr data-snapshot-key="{{ e.id|default(loop.index) }}" data-snapshot-record>
         <td data-label="Employé"><a href="{{ url_for('view_employee', id=e.id) }}" style="color:#12669d;font-weight:700;text-decoration:none;"><strong>{{ e.prenom }} {{ e.nom }}</strong></a><div class="wf-meta">{{ e.poste or '—' }}</div></td>
         <td data-label="Département">{{ e.departement or '—' }}</td>
         <td data-label="Statut">

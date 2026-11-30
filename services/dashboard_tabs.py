@@ -104,7 +104,8 @@ def _charger_direction(cur, scope, department_scope_sql):
     cur.execute("""SELECT COUNT(*) FILTER(WHERE actif) AS actifs,
       COUNT(DISTINCT departement) FILTER(WHERE actif) AS departements,
       COALESCE(SUM(salaire) FILTER(WHERE actif),0) AS masse,
-      COALESCE(AVG(salaire) FILTER(WHERE actif),0) AS moyenne FROM employes""")
+      COALESCE(AVG(salaire) FILTER(WHERE actif),0) AS moyenne,
+      COUNT(salaire) FILTER(WHERE actif) AS salaire_nombre FROM employes""")
     personnel = cur.fetchone()
     cur.execute("""SELECT
       (SELECT COUNT(DISTINCT employe_id) FROM presences WHERE date=CURRENT_DATE) AS presents,
@@ -122,7 +123,13 @@ def _charger_direction(cur, scope, department_scope_sql):
         ('Masse salariale', f"{float(personnel['masse']):,.0f} Ar", 'chart'), ('Valeur du parc', f"{float(metier['valeur_parc']):,.0f} Ar", 'monitor'),
         ('Coût maintenance année', f"{float(metier['cout_maintenance']):,.0f} Ar", 'wrench'), ('Contrats à échéance', metier['contrats'], 'file'),
     ]
-    return {'description': 'Vue consolidée de l’entreprise', 'cards': cards}
+    return {'description': 'Vue consolidée de l’entreprise', 'cards': cards,
+            'formulas': {
+                'Salaire moyen': {'sum': float(personnel['masse']), 'count': personnel['salaire_nombre'],
+                                 'scale': 1, 'decimals': 0, 'unit': ' Ar', 'grouped': True},
+                'Présence aujourd’hui': {'sum': metier['presents'], 'count': personnel['actifs'],
+                                        'scale': 100, 'decimals': 1, 'unit': ' %', 'grouped': False}}}
+
 
 
 _CHARGEURS = {'rh': _charger_rh, 'parc': _charger_parc, 'direction': _charger_direction}

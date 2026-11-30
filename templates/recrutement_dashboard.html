@@ -25,7 +25,7 @@
   <section class="rc-card">
     <div class="rc-card-head"><div><h2>Activité récente</h2><p class="rc-muted">Dernières candidatures modifiées</p></div><a class="rc-btn rc-btn-muted rc-btn-sm" href="{{ url_for('recrutement.candidats') }}">Tous les candidats</a></div>
     {% if recentes %}<div class="rc-table-wrap"><table class="rc-table"><thead><tr><th>Candidat</th><th>Offre</th><th>Statut</th><th>Score global</th></tr></thead><tbody>
-    {% for c in recentes %}<tr><td><a href="{{ url_for('recrutement.candidature_detail', candidature_id=c.id) }}">{{ c.prenom }} {{ c.nom }}</a></td><td>{{ c.titre }}</td><td><span class="rc-badge rc-badge-{{ c.statut }}">{{ c.statut }}</span></td><td>{% if c.score_global is not none %}<span class="rc-score">{{ c.score_global|round(1) }}</span>{% else %}—{% endif %}</td></tr>{% endfor %}
+    {% for c in recentes %}<tr data-snapshot-key="{{ c.id|default(loop.index) }}" data-snapshot-record><td><a href="{{ url_for('recrutement.candidature_detail', candidature_id=c.id) }}">{{ c.prenom }} {{ c.nom }}</a></td><td>{{ c.titre }}</td><td><span class="rc-badge rc-badge-{{ c.statut }}">{{ c.statut }}</span></td><td>{% if c.score_global is not none %}<span class="rc-score">{{ c.score_global|round(1) }}</span>{% else %}—{% endif %}</td></tr>{% endfor %}
     </tbody></table></div>{% else %}<div class="rc-empty">Aucune candidature enregistrée.</div>{% endif %}
   </section>
   {% endif %}

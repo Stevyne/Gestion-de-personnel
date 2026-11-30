@@ -34,17 +34,21 @@ pourcentage de progression fictif.
   ignorées. Une annulation programmée libère également le voile ; les boutons
   « Fermer » et la touche Échap ne sont volontairement plus utilisables pendant
   le chargement. Une erreur ne supprime pas les messages de validation.
-- **Déclencheurs inchangés :** ressources après l'analyse HTML, navigation
-  interne, soumissions natives, filtres, confirmations, chargement/enregistrement
-  des popups, panneaux de notifications/messages et recherche globale.
+- **Avec le préchargement initial activé :** ressources initiales, construction
+  complète/actualisation de la copie et enregistrement des actions. Les visites,
+  filtres, paginations, recherches et ouvertures de popups/panneaux utilisant
+  cette copie restent locaux, sans voile ni nouvelle lecture réseau.
+- **En navigation native ou avec `PRELOAD_ENABLED=false` :** suivi des changements
+  de document, soumissions et chargements AJAX comme précédemment.
 - **Accessibilité :** dialogue nommé et décrit en français, fond inerte et focus
   maintenu dans le chargement ; `progressbar` indéterminé et annonce discrète ;
   barre statique avec `prefers-reduced-motion`, voile masqué à l'impression.
 - **Sans JavaScript :** le dialogue fermé reste masqué. Les liens et formulaires
   classiques continuent de fonctionner normalement.
 
-Le polling du compteur de messages, les téléchargements, les ancres, les liens
-externes et les ouvertures dans un autre onglet restent silencieux. Les liens de
+Le polling du compteur de messages est désactivé sous préchargement. Dans le
+mode antérieur il reste silencieux, comme les téléchargements, les ancres,
+les liens externes et les ouvertures dans un autre onglet. Les liens de
 téléchargement existants portent explicitement `data-no-loading`.
 Les confirmations de succès/d'information conservent leur durée de **10 secondes**
 (documentation : [messages-confirmation.md](messages-confirmation.md)).
@@ -77,13 +81,18 @@ le serveur. Une annulation côté navigateur n'annule pas nécessairement une
   `requestSubmit()` dans les filtres.
 
 Le contrôleur ne remplace ni `window.fetch` ni le prototype des formulaires.
-Le backend, les autorisations, CSRF, la base et ses migrations sont inchangés.
-Le réglage Gunicorn n'est pas modifié par cette mise à jour.
+Les autorisations, CSRF et le schéma restent conservés ; l'orchestration serveur
+et les transactions du [préchargement complet](navigation-globale.md) sont
+maintenant suivies explicitement. Le réglage Gunicorn n'est pas modifié.
 
 ## Ajouter un chargement AJAX
 
-L'API existante reste la même. Inclure la lecture et la mise à jour de l'interface
-dans le bloc suivi ; **toujours** terminer dans `finally`, même en cas d'erreur :
+L'API de chargement reste la même. L'exemple générique ci-dessous concerne une
+requête hors de la copie mémoire ; ne pas ajouter de fetch de lecture à une vue
+préchargée. Celle-ci doit utiliser les données et ressources de `AppSnapshot`
+et son cycle de vie ([architecture](navigation-globale.md)). Inclure requête et
+mise à jour de l'interface dans le bloc suivi ; **toujours** terminer dans
+`finally`, même en cas d'erreur :
 
 ```javascript
 const termine = window.AppLoading.start();

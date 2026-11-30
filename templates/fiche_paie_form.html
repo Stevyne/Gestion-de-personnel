@@ -85,6 +85,7 @@
                 <label style="display:flex;align-items:center;gap:8px;font-weight:400;cursor:pointer;">
                     <input type="checkbox" name="sec_{{ cle }}" value="1"
                            {% if valeurs.sections.get(cle) %}checked{% endif %}>
+                    <input type="hidden" name="sec_{{ cle }}" value="0">
                     {{ libelle }}
                 </label>
                 {% endfor %}
