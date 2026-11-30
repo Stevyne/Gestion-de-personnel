@@ -227,6 +227,8 @@ def creer_reponse_prechargement(app, version, identity, read_endpoints, get_db, 
         sent = 0
         started = time.monotonic()
         done = 0
+        outcome = "interrompu"
+        phase = "initialisation"
         assets = set()
         pending = deque()
         seen = set()
@@ -283,6 +285,7 @@ def creer_reponse_prechargement(app, version, identity, read_endpoints, get_db, 
                         rule = next(rule for rule in app.url_map.iter_rules() if rule.endpoint == endpoint)
                         add(url_for(endpoint, **{argument: employee_id for argument in rule.arguments}))
             # Index exhaustif mais toujours cloisonné par la recherche existante.
+            phase = 'index'
             result = dispatch('/api/recherche?q=initialisation', snapshot, fast=False)
             if result['status'] != 200:
                 raise RuntimeError('Index local indisponible.')
@@ -298,6 +301,7 @@ def creer_reponse_prechargement(app, version, identity, read_endpoints, get_db, 
                     if item.get('photo'):
                         assets.add(urljoin(origin, url_for('auth.avatar_image', filename=item['photo'])))
             yield frame({'type': 'search', 'payload': search_payload})
+            phase = 'pages'
             while pending:
                 url = pending.popleft()
                 result = dispatch(url, snapshot)
@@ -343,6 +347,7 @@ def creer_reponse_prechargement(app, version, identity, read_endpoints, get_db, 
                 endpoint_set.add(result['endpoint'])
                 yield frame({'type': 'page', 'url': url, 'payload': payload,
                              'done': done, 'queued': len(pending)})
+            phase = 'fragments'
             # Fragments de popup réels : mêmes templates et même garde serveur.
             for url in sorted(item for item in modal_urls if item):
                 separator = '&' if '?' in url else '?'
@@ -366,6 +371,7 @@ def creer_reponse_prechargement(app, version, identity, read_endpoints, get_db, 
                         html = result['body'].decode('utf-8')
                         assets.update(urljoin(origin, item) for item in Liens(html).assets)
                         yield frame({'type': 'html', 'url': url + '?panel=1', 'html': html})
+            phase = 'ressources'
             # Scripts/styles/images en mémoire : pas même un GET de ressource à la visite.
             static_root = Path(app.static_folder).resolve()
             emitted = set()
@@ -423,18 +429,27 @@ def creer_reponse_prechargement(app, version, identity, read_endpoints, get_db, 
                                  'data': 'data:' + mime + ';base64,' + base64.b64encode(data).decode(), 'mime': mime})
             if action_state and action_state.get('failed'):
                 raise RuntimeError('Une lecture interne a échoué ; instantané non validé.')
+            phase = 'finalisation'
             yield frame({'type': 'complete', 'identity': identity, 'version': version,
                          'pages': done, 'endpoints': len(endpoint_set), 'bytes': sent,
                          'seconds': round(time.monotonic() - started, 3)})
+            outcome = 'termine'
         except GeneratorExit:
             raise
         except Exception as error:
-            app.logger.exception('Préchargement privé interrompu')
+            outcome = 'erreur'
+            app.logger.exception('Préchargement privé interrompu (phase=%s, pages=%s, octets=%s)', phase, done, sent)
             yield json.dumps({'type': 'error', 'message': str(error)}, ensure_ascii=False) + '\n'
         finally:
+            app.logger.info(
+                "Préchargement privé : résultat=%s phase=%s pages=%s octets=%s durée=%.3fs",
+                outcome, phase, done, sent, time.monotonic() - started,
+            )
             if owner is not None and connection is None:
-                owner.rollback()
-                owner.close()
+                try:
+                    owner.rollback()
+                finally:
+                    owner.close()
 
     response = Response(generate(), mimetype='application/x-ndjson')
     response.headers.update({'Cache-Control': 'private, no-store', 'X-App-Snapshot': version,

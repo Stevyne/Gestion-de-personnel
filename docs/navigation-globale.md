@@ -220,3 +220,23 @@ Les fixtures vident leurs tables : **ne jamais pointer `DATABASE_URL` ou
 utilisent une deuxième base isolée ; résultats effectifs dans `VERIFICATIONS.json`
 de la livraison. Pas de validation distante, charge multiworker, Firefox/Safari
 ou téléphone physique prétendus par ces rapports.
+
+### Diagnostic d'un flux interrompu sur Render
+
+Le serveur journalise désormais l'issue (`termine`, `erreur` ou `interrompu`),
+la phase, le nombre de pages, les octets et la durée, sans journaliser les pages
+ou données personnelles. Une erreur Python produit aussi une trace « Préchargement
+privé interrompu ». Un arrêt brutal du processus (OOM, SIGKILL) peut empêcher
+l'écriture de ces messages : examiner également les événements Render, la mémoire
+et les messages Gunicorn. Côté navigateur, une fin de flux sans `complete` reste
+un échec, même si des pages ont déjà été reçues.
+
+Le Blueprint allonge le délai de renouvellement gracieux des workers à 675 s et
+le timeout de vivacité Gunicorn à 720 s : cela évite qu'un renouvellement pendant
+un long flux ne le coupe après 30 s. Avec `--threads 4`, `--timeout` n'est pas
+une limite normale de durée d'une requête. Cette modification peut aussi retarder
+la détection d'un worker bloqué et les redémarrages ; les limites imposées par
+Render ou un autre intermédiaire restent indépendantes. Elle ne remédie pas à
+un manque de mémoire ou une coupure réseau. `autoDeployTrigger: 'off'` : déployer
+manuellement et vérifier la configuration effective du service pour appliquer le
+changement. Si les budgets du préchargement sont modifiés, adapter ces valeurs.

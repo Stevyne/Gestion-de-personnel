@@ -275,3 +275,16 @@ def test_export_pdf_paie_reste_une_demande_serveur_explicite_valide(admin_client
     assert len(response.data) > 1000
     assert '.pdf' in response.headers['Content-Disposition']
     assert 'X-App-Snapshot' not in response.headers
+
+
+def test_journal_du_flux_complet_et_de_la_fermeture_anticipee(admin_client, caplog):
+    import logging
+    caplog.set_level(logging.INFO, logger=application.app.logger.name)
+    headers = _headers(admin_client)
+    _build(admin_client, headers)
+    assert any('résultat=termine phase=finalisation' in rec.getMessage() for rec in caplog.records)
+    caplog.clear()
+    response = admin_client.get('/', headers=headers, buffered=False)
+    assert json.loads(next(iter(response.response)))['type'] == 'begin'
+    response.close()
+    assert any('résultat=interrompu' in rec.getMessage() for rec in caplog.records)

@@ -375,12 +375,13 @@
                 stage.meta = frame;
             }
         };
+        let networkFailure = false;
         try {
             status('Chargement initial de toutes vos pages autorisées…');
             const response = await window.fetch(window.location.href.split('#')[0], {
                 credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: active.signal,
                 headers: {'X-App-Navigation': '1', 'X-App-Identity': config.identity, 'X-App-Version': config.version, 'X-App-Snapshot': 'build', 'Accept': 'application/x-ndjson'},
-            });
+            }).catch(error => { networkFailure = true; throw error; });
             if (!response.ok || response.headers.get('X-App-Snapshot') !== config.version || !response.body) {
                 purge();
                 throw new Error('Session ou version incompatible : actualisez la page.');
@@ -388,14 +389,15 @@
             const reader = response.body.getReader();
             const decoder = new TextDecoder(); let text = '';
             while (true) {
-                const chunk = await reader.read();
+                const chunk = await reader.read().catch(error => { networkFailure = true; throw error; });
                 text += decoder.decode(chunk.value || new Uint8Array(), {stream: !chunk.done});
                 let end;
                 while ((end = text.indexOf('\n')) >= 0) { const line = text.slice(0, end); text = text.slice(end + 1); if (line.trim()) consume(JSON.parse(line)); }
                 if (chunk.done) break;
             }
             if (text.trim()) consume(JSON.parse(text));
-            if (!stage.meta || active.signal.aborted || id !== sequence) throw new Error('Préchargement interrompu.');
+            if (active.signal.aborted || id !== sequence) throw new Error('Préchargement annulé.');
+            if (!stage.meta) throw new Error('La connexion s’est terminée avant la fin du préchargement (' + stage.pages.size + ' écrans reçus). Vérifiez les journaux du serveur et réessayez.');
             status('Préparation des vues locales…');
             const prepared = prepare(stage);
             if (active.signal.aborted || id !== sequence) return;
@@ -409,6 +411,11 @@
             return bundle.meta;
         } catch (error) {
             if (id !== sequence) return;
+            if (active.signal.aborted && active.signal.reason === 'timeout') {
+                error = new Error('Le préchargement a dépassé le délai de 11 minutes.');
+            } else if (networkFailure) {
+                error = new Error('La connexion au serveur a été interrompue. Vérifiez le réseau et les journaux du serveur, puis réessayez.');
+            }
             ready = false; lastError = error.message; errorBox(error); throw error;
         } finally {
             clearTimeout(timeout);
