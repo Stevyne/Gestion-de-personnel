@@ -176,11 +176,13 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='navigation.css') }}">
     <script src="{{ url_for('static', filename='page-lifecycle.js') }}"></script>
     <script src="{{ url_for('static', filename='navigation-policy.js') }}" defer></script>
+    {% if app_navigation_config is defined and app_navigation_config.preload|default(false) %}
     <link rel="stylesheet" href="{{ url_for('static', filename='instantane.css') }}">
     <script src="{{ url_for('static', filename='instantane-query.js') }}" defer></script>
     <script src="{{ url_for('static', filename='instantane-merge.js') }}" defer></script>
     <script src="{{ url_for('static', filename='instantane-paie.js') }}" defer></script>
     <script src="{{ url_for('static', filename='instantane.js') }}" defer></script>
+    {% endif %}
     <script src="{{ url_for('static', filename='navigation.js') }}" defer></script>
     <script id="appNavigationConfig" type="application/json">{{ app_navigation_config|default({'enabled': false})|tojson }}</script>
     <script id="appNavigationCounts" type="application/json">{{ {'messages': messages_non_lus|default(0), 'notifications': unread_notifications|default(0)}|tojson }}</script>

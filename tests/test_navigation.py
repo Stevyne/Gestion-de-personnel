@@ -293,3 +293,44 @@ def test_version_change_avec_templates_et_assets_mais_pas_avec_les_donnees(tmp_p
     assert first != shell_version(tmp_path)
     assert all(Path(application.app.root_path, 'static', name).exists()
                for name in ('navigation.js', 'navigation-policy.js', 'navigation.css', 'page-lifecycle.js'))
+
+
+def test_sans_prechargement_navigation_et_modifications_restent_disponibles(admin_client, monkeypatch):
+    monkeypatch.setitem(application.app.config, 'PRELOAD_ENABLED', False)
+    ids = _seed_navigation()
+    page = admin_client.get('/')
+    config = _config(page)
+    assert config['preload'] is False and config['enabled'] is True
+    assert b'instantane.js' not in page.data
+    assert b'appSnapshotState' not in page.data
+    headers = _headers(admin_client)
+    nav = admin_client.get('/employes', headers=headers)
+    assert nav.status_code == 200 and nav.is_json
+    assert nav.get_json()['identity'] == config['identity']
+
+    # Même un ancien onglet ne doit plus lancer les coûteux inventaires.
+    build = admin_client.get('/', headers={**headers, 'X-App-Snapshot': 'build'})
+    assert build.status_code == 503
+    stale = admin_client.post(f"/recrutement/candidats/{ids['candidat_id']}/favori", headers={
+        'X-App-Snapshot-Action': '1', 'X-App-Identity': config['identity'],
+        'X-App-Version': config['version'], 'X-Requested-With': 'XMLHttpRequest'})
+    assert stale.status_code == 409
+    assert stale.get_json()['committed'] is False and stale.get_json()['invalidated'] is True
+    with application.db_cursor() as (_conn, cur):
+        cur.execute('SELECT favori FROM recrutement_candidats WHERE id=%s', (ids['candidat_id'],))
+        assert cur.fetchone()['favori'] is False
+    # Une modification ordinaire est exécutée une seule fois, sans instantané.
+    result = admin_client.post(f"/recrutement/candidats/{ids['candidat_id']}/favori")
+    assert result.status_code == 302
+    with application.db_cursor() as (_conn, cur):
+        cur.execute('SELECT favori FROM recrutement_candidats WHERE id=%s', (ids['candidat_id'],))
+        assert cur.fetchone()['favori'] is True
+
+
+def test_prechargement_desactive_par_defaut(monkeypatch):
+    from flask import Flask
+    from services.configuration import configurer_application
+    monkeypatch.delenv('PRELOAD_ENABLED', raising=False)
+    app = Flask('test-default-preload')
+    configurer_application(app, app.logger)
+    assert app.config['PRELOAD_ENABLED'] is False

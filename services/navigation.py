@@ -156,7 +156,7 @@ def configurer_navigation(app, get_db=None):
         enabled = bool(session.get('user_id'))
         return {'app_navigation_config': {
             'version': version, 'identity': navigation_identity(),
-            'enabled': enabled, 'preload': enabled and app.config.get('PRELOAD_ENABLED', True),
+            'enabled': enabled, 'preload': enabled and app.config.get('PRELOAD_ENABLED', False),
             'routes': routes(session.get('role', 'employe')) if enabled else [],
         }}
 
@@ -174,6 +174,9 @@ def configurer_navigation(app, get_db=None):
     @app.before_request
     def navigation_guard():
         if request.method == 'POST' and request.headers.get('X-App-Snapshot-Action') == '1':
+            if not app.config.get('PRELOAD_ENABLED', False):
+                return jsonify({'snapshotAction': True, 'committed': False, 'invalidated': True,
+                                'message': 'Le préchargement est désactivé. Actualisez la page avant de réessayer.'}), 409
             if (get_db is None or not session.get('user_id')
                     or request.headers.get('X-App-Identity') != navigation_identity()
                     or request.headers.get('X-App-Version') != version
@@ -190,6 +193,8 @@ def configurer_navigation(app, get_db=None):
                 or request.headers.get('X-App-Version') != version):
             return native_response(current_url())
         if request.headers.get('X-App-Snapshot') == 'build':
+            if not app.config.get('PRELOAD_ENABLED', False):
+                return make_response('Préchargement désactivé', 503)
             if get_db is None:
                 return make_response('Préchargement non configuré', 503)
             from services.prechargement import creer_reponse_prechargement

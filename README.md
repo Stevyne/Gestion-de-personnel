@@ -253,7 +253,7 @@ cp .env.example .env
 |---------------------------|-------------|
 | `SECRET_KEY`              | Clé secrète Flask — à générer avec `python -c "import secrets; print(secrets.token_hex(32))"` |
 | `DATABASE_URL`            | Chaîne de connexion PostgreSQL |
-| `PRELOAD_ENABLED`         | Préchargement complet au démarrage (`true` par défaut) ; `false` rétablit les GET par visite, sans garantie de copie figée |
+| `PRELOAD_ENABLED`         | Préchargement complet désactivé par défaut (`false`) : GET par visite et modifications sans reconstruction d’instantané ; `true` réactive l’ancien mode figé |
 | `PRELOAD_MAX_BYTES`, `PRELOAD_MAX_SECONDS` | Budget du flux initial : 128 Mio / 600 s par défaut ; dépassement = erreur explicite, jamais copie partielle ([limites mémoire et délai client](docs/navigation-globale.md#configuration-et-capacité)) |
 | `AUTO_INIT_DB`, `REQUIRE_ALEMBIC_CURRENT` | Bootstrap historique local et exigence de révision Alembic en production |
 | `REDIS_URL`               | Stockage Redis partagé du rate limiting multi-worker |

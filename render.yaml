@@ -13,6 +13,8 @@ envVarGroups:
         value: admin
       - key: BOOTSTRAP_ADMIN_EMAIL
         value: admin@entreprise.fr
+      - key: PRELOAD_ENABLED
+        value: "false"
       - key: LOG_FORMAT
         value: json
       - key: LOG_LEVEL

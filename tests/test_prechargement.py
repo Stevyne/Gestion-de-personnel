@@ -10,6 +10,12 @@ from services.prechargement_contexte import ENV_KEY, en_prechargement, taille_pr
 from test_navigation import _config, _seed_navigation
 
 
+@pytest.fixture(autouse=True)
+def activer_le_prechargement(monkeypatch):
+    # Ces scénarios vérifient le mode optionnel, désactivé par défaut.
+    monkeypatch.setitem(application.app.config, 'PRELOAD_ENABLED', True)
+
+
 def _headers(client, action=False):
     config = _config(client.get('/'))
     headers = {'X-App-Identity': config['identity'], 'X-App-Version': config['version']}

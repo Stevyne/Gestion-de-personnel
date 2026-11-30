@@ -1,5 +1,10 @@
 # Navigation et préchargement initial complet
 
+> **Mode actuel :** le préchargement est désactivé par défaut. La navigation
+> lit les pages à la demande et les modifications ne reconstruisent pas
+> d’instantané. La description de l’instantané ci-dessous concerne uniquement
+> une réactivation explicite avec `PRELOAD_ENABLED=true`.
+
 ## Comportement livré
 
 Après la connexion ou le rechargement du document, TeamSphere prépare une **copie
@@ -70,7 +75,7 @@ sections et dates proviennent des données figées et de la saisie. Le bouton PD
 reste un export serveur explicite.
 
 Sans JavaScript, les liens et formulaires Flask classiques restent disponibles.
-`PRELOAD_ENABLED=false` est un **mode de repli opérateur** : il rétablit la
+`PRELOAD_ENABLED=false` est le **mode par défaut** : il active la
 navigation progressive antérieure, avec GET à chaque visite. Il ne fournit pas
 les garanties de copie figée décrites ici et ne s'active pas automatiquement en
 cas d'erreur de préchargement.
@@ -160,7 +165,7 @@ après réception d'un POST peut laisser son résultat inconnu côté navigateur
 
 | Variable | Défaut | Effet |
 |---|---:|---|
-| `PRELOAD_ENABLED` | `true` | Active le préchargement complet. |
+| `PRELOAD_ENABLED` | `false` | Activer explicitement pour utiliser le préchargement complet. |
 | `PRELOAD_MAX_BYTES` | `134217728` | Budget du flux sérialisé, soit 128 Mio. |
 | `PRELOAD_MAX_SECONDS` | `600` | Délai maximal d'un inventaire serveur. |
 
