@@ -195,24 +195,12 @@
 </head>
 <body class="{% block body_class %}{% endblock %}">
     {{ icon_bank() }}
-    <dialog id="appLoadingOverlay" class="app-loading-overlay" role="dialog"
-            aria-modal="true" aria-labelledby="appLoadingTitle"
-            aria-describedby="appLoadingDescription" tabindex="-1">
-        <div class="app-loading-panel">
-            <div id="appLoading" class="app-loading" role="progressbar"
-                 aria-label="Chargement en cours" hidden>
-                <span class="app-loading-segment" aria-hidden="true"></span>
-                <span class="app-loading-segment app-loading-segment--secondary" aria-hidden="true"></span>
-            </div>
-            <span class="app-loading-symbol" aria-hidden="true">
-                {{ icon('hourglass', 25) }}
-            </span>
-            <h2 id="appLoadingTitle" class="app-loading-title">Chargement en cours…</h2>
-            <p id="appLoadingDescription" class="app-loading-description">Veuillez patienter, l’action est en cours.</p>
-            <span id="appLoadingStatus" class="app-loading-status" role="status"
-                  aria-live="polite" aria-atomic="true"></span>
-        </div>
-    </dialog>
+    {# Indicateur global : plus de modale bloquante. Une barre progressive fine
+       s'affiche sous la barre de navigation (voir #appLoading, plus bas dans
+       .navbar) ; quand c'est un bouton qui déclenche le chargement, l'attente
+       s'affiche dans ce bouton (voir static/loading.js). #}
+    <span id="appLoadingStatus" class="app-loading-status" role="status"
+          aria-live="polite" aria-atomic="true"></span>
 {% macro pagination(endpoint, base_qs, pg, page_items) %}
 {% if pg and pg.pages > 1 %}
 <nav style="display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap;margin:20px 0 6px;">
@@ -541,7 +529,14 @@
             </div>
             {% endif %}
         </div>
-        
+
+        {# Barre progressive globale, collée sous la barre de navigation.
+           `hidden` la neutralise sans JavaScript ; elle ne capture aucun clic. #}
+        <div id="appLoading" class="app-loading" role="progressbar"
+             aria-label="Chargement en cours" hidden>
+            <span class="app-loading-segment" aria-hidden="true"></span>
+            <span class="app-loading-segment app-loading-segment--secondary" aria-hidden="true"></span>
+        </div>
     </nav>
     
     <!-- MOBILE DRAWER (compartiment) - Moved outside navbar for proper stacking -->
@@ -1133,12 +1128,15 @@
                 e.preventDefault();
                 if (!form.reportValidity()) return;
                 const btn = form.querySelector('button[type=submit]');
-                const label = btn ? btn.textContent : '';
-                if (btn) { btn.disabled = true; btn.textContent = 'Enregistrement…'; }
                 const controller = new AbortController();
                 if (formModalController) formModalController.abort();
                 formModalController = controller;
-                const stopLoading = window.AppLoading.start();
+                // L'attente s'affiche dans le bouton lui-même, comme pour la
+                // connexion : AppLoading ajoute le spinner, désactive le bouton
+                // et rétablit son état au stop. Aucun texte n'est remplacé ici.
+                const stopLoading = window.AppLoading
+                    ? window.AppLoading.start({button: btn})
+                    : () => {};
 
                 (window.AppSnapshot?.enabled ? window.AppSnapshot.mutate : window.fetch)(form.action, {
                     method: (form.method || 'POST').toUpperCase(),
@@ -1176,7 +1174,7 @@
                     })
                     .catch(error => {
                         if (error.name === 'AbortError') return;
-                        if (btn) { btn.disabled = false; btn.textContent = label; }
+                        // `stopLoading()` (finally) a déjà rétabli le bouton.
                         alert("L'enregistrement a échoué. Vérifiez votre connexion.");
                     })
                     .finally(() => {

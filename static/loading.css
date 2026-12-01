@@ -1,85 +1,25 @@
-/* Une vraie modale native : aucune interaction avec le fond pendant l'attente. */
-html.app-loading-active,
-body.app-loading-active {
-    overflow: hidden !important;
-    overscroll-behavior: none;
-}
+/* ============================================================
+   Indicateur de chargement global — barre progressive sous la navbar
+   ------------------------------------------------------------
+   Plus de modale ni de voile : la page reste interactive pendant
+   l'attente. Le placement de la barre est assuré par .app-loading,
+   enfant de .navbar (position: absolute ; top: 100%), donc elle suit
+   exactement la hauteur réelle de la navigation, à tous les paliers
+   responsive, sans valeur magique.
+   ============================================================ */
 
-.app-loading-overlay {
-    width: min(360px, calc(100vw - 40px));
-    max-width: calc(100vw - 40px);
-    max-height: calc(100dvh - 40px);
-    margin: auto;
-    padding: 0;
-    border: 1px solid #dbe7f4;
-    border-radius: 18px;
-    background: #ffffff;
-    color: #17324d;
-    box-shadow: 0 24px 80px rgb(0 0 0 / .3);
-    overflow: hidden;
-    outline: none;
-    cursor: wait;
-    overscroll-behavior: contain;
-    touch-action: none;
-}
-
-.app-loading-overlay:not([open]) {
-    display: none;
-}
-
-.app-loading-overlay::backdrop {
-    background: rgb(8 15 28 / .68);
-    cursor: wait;
-    touch-action: none;
-}
-
-.app-loading-panel {
-    position: relative;
-    padding: 30px 26px 28px;
-    text-align: center;
-}
-
-.app-loading-symbol {
-    display: grid;
-    width: 48px;
-    height: 48px;
-    margin: 0 auto 16px;
-    place-items: center;
-    border-radius: 14px;
-    color: #1a73e8;
-    background: #e8f0fe;
-}
-
-.app-loading-symbol svg {
-    width: 25px;
-    height: 25px;
-}
-
-.app-loading-title {
-    margin: 0 0 7px;
-    color: #17324d;
-    font: inherit;
-    font-size: 1.08rem;
-    font-weight: 750;
-}
-
-.app-loading-description {
-    margin: 0;
-    color: #687f95;
-    font-size: .85rem;
-    line-height: 1.5;
-}
-
-/* Barre indéterminée inspirée de Material : aucun pourcentage fictif. */
+/* ---------- 1. Barre progressive ---------- */
 .app-loading {
-    --loading-color: #1a73e8;
-    --loading-track: #d2e3fc;
+    --loading-color: #2563eb;
+    --loading-track: #dbeafe;
     position: absolute;
-    inset: 0 0 auto;
-    height: 4px;
+    inset: 100% 0 auto 0;      /* collée sous la barre de navigation */
+    height: 3px;
     overflow: hidden;
-    pointer-events: none;
+    pointer-events: none;      /* ne capte ni clic ni survol */
     background: var(--loading-track);
+    box-shadow: 0 1px 0 rgb(37 99 235 / .12);
+    z-index: 1;                /* dans l'empilement de la navbar (1200) */
 }
 
 .app-loading[hidden] {
@@ -93,6 +33,7 @@ body.app-loading-active {
     transform-origin: left center;
 }
 
+/* Barre indéterminée inspirée de Material : aucun pourcentage fictif. */
 .app-loading:not([hidden]) .app-loading-segment {
     will-change: transform;
     animation: app-loading-primary 1.8s cubic-bezier(.4, 0, .2, 1) infinite;
@@ -114,6 +55,44 @@ body.app-loading-active {
     100% { transform: translateX(110%) scaleX(.35); }
 }
 
+/* ---------- 2. Attente dans le bouton déclencheur ---------- */
+/* Même motif que le bouton de connexion : le bouton se désactive et un
+   spinner remplace son icône, sans remplacer son libellé. */
+.app-loading-button {
+    cursor: progress;
+}
+
+.app-loading-button.is-loading,
+.app-loading-button[aria-disabled="true"] {
+    cursor: wait;
+}
+
+.app-loading-button:disabled,
+.app-loading-button[aria-disabled="true"] {
+    opacity: .72;
+}
+
+.app-loading-button > .app-loading-spinner {
+    flex: 0 0 auto;
+    width: 15px;
+    height: 15px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    opacity: .9;
+    animation: app-loading-spin .7s linear infinite;
+}
+
+/* L'icône décorative cède la place au spinner, comme sur la connexion. */
+.app-loading-button.is-loading > svg {
+    display: none;
+}
+
+@keyframes app-loading-spin {
+    to { transform: rotate(360deg); }
+}
+
+/* ---------- 3. Annonce vocale ---------- */
 .app-loading-status {
     position: absolute;
     width: 1px;
@@ -126,39 +105,35 @@ body.app-loading-active {
     border: 0;
 }
 
-@media (max-height: 320px) {
-    .app-loading-panel {
-        padding: 16px 20px;
-    }
-
-    .app-loading-symbol {
-        display: none;
-    }
-}
-
+/* ---------- 4. Mouvement réduit et impression ---------- */
 @media (prefers-reduced-motion: reduce) {
-    .app-loading:not([hidden]) .app-loading-segment {
+    .app-loading:not([hidden]) .app-loading-segment,
+    .app-loading-button > .app-loading-spinner {
         animation: none;
-        transform: none;
         will-change: auto;
+    }
+
+    /* Barre pleine et stable : l'attente reste lisible sans animation. */
+    .app-loading:not([hidden]) .app-loading-segment {
+        transform: none;
+        opacity: .85;
     }
 
     .app-loading-segment--secondary {
         display: none;
     }
+
+    /* Le spinner devient un simple anneau, sans rotation. */
+    .app-loading-button > .app-loading-spinner {
+        border-right-color: currentColor;
+        opacity: .5;
+    }
 }
 
 @media print {
-    .app-loading-overlay {
+    .app-loading,
+    .app-loading-status,
+    .app-loading-button > .app-loading-spinner {
         display: none !important;
-    }
-
-    .app-loading-overlay::backdrop {
-        background: transparent;
-    }
-
-    html.app-loading-active,
-    body.app-loading-active {
-        overflow: visible !important;
     }
 }

@@ -584,11 +584,14 @@
         const headers = new Headers(options.headers || {});
         headers.set('X-App-Snapshot-Action', '1'); headers.set('X-App-Identity', config.identity);
         headers.set('X-App-Version', config.version); headers.set('X-Requested-With', 'XMLHttpRequest');
-        const stop = window.AppLoading ? window.AppLoading.start() : () => {};
+        // `button` n'est pas une option de fetch : il sert uniquement à loger
+        // l'attente dans le bouton qui a déclenché l'action.
+        const {button: trigger, ...init} = options;
+        const stop = window.AppLoading ? window.AppLoading.start({button: trigger}) : () => {};
         mutating = true;
         try {
             status('Enregistrement et mise à jour de votre instantané…');
-            const response = await window.fetch(url.href, {...options, method: 'POST', headers,
+            const response = await window.fetch(url.href, {...init, method: 'POST', headers,
                 credentials: 'same-origin', cache: 'no-store', redirect: 'error'});
             if (!response.headers.get('Content-Type')?.includes('application/json')) throw new Error('La session ou le formulaire a expiré. Actualisez avant de recommencer.');
             const envelope = await response.json();
@@ -630,7 +633,7 @@
         const wasDisabled = button?.disabled;
         if (button) button.disabled = true;
         try {
-            const response = await mutate(target.href, {body: data});
+            const response = await mutate(target.href, {body: data, button});
             const redirect = response.headers.get('X-Redirect-To');
             if (typeof window.closeDeleteModal === 'function') window.closeDeleteModal();
             if (typeof window.closeGenericConfirm === 'function') window.closeGenericConfirm();

@@ -1,96 +1,126 @@
 (() => {
     'use strict';
 
-    const overlay = document.getElementById('appLoadingOverlay');
+    // Indicateur global non bloquant :
+    //  - une barre progressive fine, collée sous la barre de navigation ;
+    //  - un spinner DANS le bouton quand c'est lui qui déclenche l'action,
+    //    exactement comme le bouton de connexion (#loginSubmit).
+    // Aucune modale, aucun vol de focus, aucun blocage des interactions : la
+    // page reste utilisable pendant l'attente.
     const bar = document.getElementById('appLoading');
     const status = document.getElementById('appLoadingStatus');
-    if (!overlay || !bar || !status) return;
+    if (!bar || !status) return;
 
     const NAVIGATION_TIMEOUT = 30000;
-    const pending = new Set();
-    let locked = false;
-    let previousFocus = null;
+    const ANNOUNCEMENT = 'Chargement en cours…';
+    const SELF_MANAGED = 'data-loading-self';
+
+    // Deux familles de jetons : ceux qui allument la barre et ceux qui
+    // allument un bouton. La barre reste visible tant qu'il en reste un.
+    const barTokens = new Set();
+    const buttons = new Map(); // bouton -> {tokens: Set, disabled: boolean, spinner: Element}
     let navigationDone = null;
     let navigationTimer = null;
 
-    function usable(element) {
-        return element && element !== document.body && element !== document.documentElement
-            && element.isConnected && !element.disabled && !element.closest('[inert]')
-            && !overlay.contains(element) && element.getClientRects().length > 0;
+    function sync() {
+        bar.hidden = barTokens.size === 0;
+        const text = (barTokens.size || buttons.size) ? ANNOUNCEMENT : '';
+        if (status.textContent !== text) status.textContent = text;
     }
 
-    function restoreFocus() {
-        const surface = document.querySelector('#formModal.show')
-            || document.querySelector('#genericConfirmModal.show, #deleteModal.show')
-            || document.querySelector('.activity-panel-layer.is-open .activity-panel');
-        let target = usable(previousFocus) ? previousFocus : null;
-        if (surface && (!target || !surface.contains(target))) {
-            const fields = 'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
-            target = Array.from(surface.querySelectorAll(fields)).find(usable)
-                || Array.from(surface.querySelectorAll('button:not([disabled]), a[href]')).find(usable);
+    function element(value) {
+        return Boolean(value) && typeof value === 'object'
+            && typeof value.getAttribute === 'function'
+            && typeof value.insertBefore === 'function'
+            && Boolean(value.classList);
+    }
+
+    function selfManaged(control) {
+        return Boolean(control && typeof control.closest === 'function'
+            && control.closest('[' + SELF_MANAGED + ']'));
+    }
+
+    // Accepte start(), start(bouton) et start({button}).
+    function optionButton(options) {
+        if (!options || typeof options !== 'object') return null;
+        const candidate = element(options) ? options : options.button;
+        return element(candidate) && !selfManaged(candidate) ? candidate : null;
+    }
+
+    function beginButton(button, token) {
+        let state = buttons.get(button);
+        if (!state) {
+            state = {
+                tokens: new Set(),
+                disabled: button.disabled === true || button.hasAttribute('disabled'),
+                spinner: null,
+            };
+            buttons.set(button, state);
         }
-        if (!surface) {
-            // Le script de connexion a pu demander ce focus alors que le
-            // document était encore inerte pendant son chargement initial.
-            target = document.querySelector('input[type="password"][aria-invalid="true"]')
-                || target || document.querySelector('[autofocus]');
+        if (!state.tokens.size) {
+            state.spinner = document.createElement('span');
+            state.spinner.classList.add('app-loading-spinner');
+            state.spinner.setAttribute('aria-hidden', 'true');
+            button.insertBefore(state.spinner, button.firstChild || null);
+            button.classList.add('app-loading-button', 'is-loading');
+            button.setAttribute('aria-busy', 'true');
+            // Un lien déguisé en bouton n'a pas de propriété `disabled`.
+            if ('disabled' in button) button.disabled = true;
+            else button.setAttribute('aria-disabled', 'true');
         }
-        if (usable(target) && document.activeElement !== target) target.focus({preventScroll: true});
-        previousFocus = null;
+        state.tokens.add(token);
     }
 
-    function lock() {
-        if (locked) return;
-        previousFocus = document.activeElement;
-        locked = true;
-        document.documentElement.classList.add('app-loading-active');
-        document.body.classList.add('app-loading-active');
-        bar.hidden = false;
-        status.textContent = 'Chargement en cours…';
-        // showModal place le voile dans la couche supérieure du navigateur et
-        // rend tout le reste du document inerte, y compris les nouveaux nœuds.
-        overlay.showModal();
-        overlay.focus({preventScroll: true});
-    }
-
-    function hide() {
-        const wasLocked = locked;
-        locked = false;
-        bar.hidden = true;
-        status.textContent = '';
-        if (overlay.open) overlay.close();
-        document.documentElement.classList.remove('app-loading-active');
-        document.body.classList.remove('app-loading-active');
-        if (wasLocked) restoreFocus();
+    function endButton(button, token) {
+        const state = buttons.get(button);
+        if (!state || !state.tokens.delete(token) || state.tokens.size) return;
+        buttons.delete(button);
+        const spinner = state.spinner;
+        if (spinner?.parentNode) spinner.parentNode.removeChild(spinner);
+        else if (typeof spinner?.remove === 'function') spinner.remove();
+        button.classList.remove('app-loading-button', 'is-loading');
+        button.removeAttribute('aria-busy');
+        if ('disabled' in button) button.disabled = state.disabled;
+        else button.removeAttribute('aria-disabled');
     }
 
     // Chaque opération possède sa fin idempotente. Ni délai d'affichage ni
-    // durée minimale : blocage immédiat, libération dès la dernière fin.
-    function start() {
+    // durée minimale : la barre suit exactement les opérations en cours.
+    function start(options) {
         const token = {};
-        pending.add(token);
-        lock();
+        const button = optionButton(options);
+        if (button) beginButton(button, token);
+        else barTokens.add(token);
+        sync();
         return () => {
-            if (!pending.delete(token) || pending.size) return;
-            hide();
+            if (button) endButton(button, token);
+            else if (!barTokens.delete(token)) return;
+            sync();
         };
     }
 
     function stopNavigation() {
         window.clearTimeout(navigationTimer);
+        navigationTimer = null;
         if (navigationDone) navigationDone();
         navigationDone = null;
     }
 
-    function startNavigation() {
+    function startNavigation(options) {
         if (navigationDone) return;
-        navigationDone = start();
+        navigationDone = start(options);
         // Une navigation native n'expose pas de promesse de fin.
         navigationTimer = window.setTimeout(stopNavigation, NAVIGATION_TIMEOUT);
     }
 
-    function navigate(url) {
-        startNavigation();
+    function navigate(url, options) {
+        // Une cible externe sort du périmètre : le navigateur s'en charge,
+        // sans indicateur local.
+        if (!internalUrl(url)) {
+            window.location.assign(url);
+            return;
+        }
+        startNavigation(options);
         try {
             window.location.assign(url);
         } catch (error) {
@@ -100,11 +130,16 @@
     }
 
     function reset() {
-        pending.clear();
+        barTokens.clear();
         window.clearTimeout(navigationTimer);
         navigationTimer = null;
         navigationDone = null;
-        hide();
+        for (const button of Array.from(buttons.keys())) {
+            const state = buttons.get(button);
+            for (const token of Array.from(state.tokens)) endButton(button, token);
+        }
+        buttons.clear();
+        sync();
     }
 
     function sameWindow(target) {
@@ -121,28 +156,6 @@
             return null;
         }
     }
-
-    function blockInteraction(event) {
-        if (!locked) return;
-        if (event.type.startsWith('key')) {
-            // Les raccourcis du navigateur (recharger, retour…) restent
-            // utilisables, mais aucun raccourci de la page ne reçoit l'événement.
-            if (!event.ctrlKey && !event.metaKey && !event.altKey && !/^F\d+$/.test(event.key)) {
-                event.preventDefault();
-            }
-        } else if (event.type !== 'touchmove' || event.touches.length < 2) {
-            event.preventDefault();
-        }
-        event.stopImmediatePropagation();
-    }
-
-    ['click', 'dblclick', 'pointerdown', 'pointerup', 'mousedown', 'mouseup',
-     'touchstart', 'touchend', 'contextmenu', 'dragstart', 'dragover', 'drop',
-     'submit', 'keydown', 'keyup', 'keypress', 'wheel', 'touchmove'].forEach(type => {
-        window.addEventListener(type, blockInteraction, {capture: true, passive: false});
-    });
-    // Échap ne doit fermer ni le voile ni une popup située derrière lui.
-    overlay.addEventListener('cancel', event => event.preventDefault());
 
     // La capture voit aussi les liens du tiroir mobile (stopPropagation).
     // La tâche différée laisse les handlers terminer : un preventDefault
@@ -171,16 +184,20 @@
         window.setTimeout(() => {
             if (event.defaultPrevented || form.closest('[data-no-loading]')
                 || button?.closest('[data-no-loading]')) return;
+            // Le bouton gère déjà son propre indicateur (connexion, inscription).
+            if (selfManaged(button)) return;
             const target = button?.getAttribute('formtarget') ?? form.getAttribute('target');
             const method = button?.getAttribute('formmethod') || form.getAttribute('method') || 'get';
             const action = button?.getAttribute('formaction') || form.getAttribute('action') || window.location.href;
             if (method.toLowerCase() === 'dialog' || !sameWindow(target) || !internalUrl(action)) return;
-            startNavigation();
+            // Un bouton déclencheur porte l'attente ; sans lui, barre globale.
+            startNavigation({button});
         }, 0);
     }, true);
 
     // Les fetch non suivis (polling) restent silencieux. Aucun prototype natif
     // n'est remplacé ; l'API existante des popups et panneaux reste identique.
+    // navigate(url) et navigate(url, {button}) restent les points d'entrée.
     window.AppLoading = Object.freeze({start, navigate});
     window.addEventListener('pageshow', event => {
         // pageshow initial arrive après DOMContentLoaded : ne pas annuler

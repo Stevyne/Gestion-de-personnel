@@ -142,7 +142,7 @@
     async function refreshMessageBadge() {
         if (window.AppSnapshot?.enabled) return; // aucun polling dans un instantané figé
         const url = panel.dataset.messageCountUrl;
-        if (!url || document.hidden || badgeController || document.getElementById('appLoadingOverlay')?.open) return;
+        if (!url || document.hidden || badgeController || loadingStatus?.textContent) return;
         const active = new AbortController();
         badgeController = active;
         try {
@@ -166,10 +166,12 @@
     // ensuite un ancien cookie de session et faire disparaître son flash.
     // Le même observateur couvre les pages, les popups et les panneaux ;
     // il appartient à la coque et n'est jamais recréé entre deux vues.
-    const loadingOverlay = document.getElementById('appLoadingOverlay');
-    if (loadingOverlay) new MutationObserver(() => {
-        if (loadingOverlay.open) badgeController?.abort();
-    }).observe(loadingOverlay, {attributes: true, attributeFilter: ['open']});
+    // Toute opération en cours — barre globale ou spinner dans un bouton — est
+    // annoncée par #appLoadingStatus : ce texte sert de signal d'occupation.
+    const loadingStatus = document.getElementById('appLoadingStatus');
+    if (loadingStatus) new MutationObserver(() => {
+        if (loadingStatus.textContent) badgeController?.abort();
+    }).observe(loadingStatus, {childList: true, characterData: true, subtree: true});
 
     function normalize(value) {
         return (value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -327,7 +329,7 @@
         if (controller) controller.abort();
         const requestController = new AbortController();
         controller = requestController;
-        const stopLoading = window.AppLoading.start();
+        const stopLoading = window.AppLoading.start({button});
         try {
             const response = await (window.AppSnapshot?.enabled ? window.AppSnapshot.mutate : window.fetch)(form.action || currentUrl, {
                 method: (form.method || 'POST').toUpperCase(),

@@ -246,9 +246,9 @@
                 const destination = document.getElementById('appPageScripts');
                 destination.replaceChildren();
                 styles.commit();
-                const locked = document.body.classList.contains('app-loading-active');
+                // Plus de verrou global : la barre de progression est non
+                // bloquante, la classe de corps peut donc être remplacée telle quelle.
                 document.body.className = payload.bodyClass || '';
-                if (locked) document.body.classList.add('app-loading-active');
                 document.title = payload.title;
                 links.forEach((link, index) => {
                     link.classList.toggle('active', payload.nav[index].active);

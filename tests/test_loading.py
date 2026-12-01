@@ -88,35 +88,72 @@ def test_le_polling_du_badge_reste_silencieux():
     assert 'AppLoading' not in polling
 
 
-def test_voile_unique_et_modal_sans_blocage_si_javascript_absent(client):
+def test_indicateur_unique_barre_sous_la_navbar_et_sans_modal(client):
     response = client.get('/login')
     html = response.get_data(as_text=True)
-    assert html.count('id="appLoadingOverlay"') == 1
-    assert '<dialog id="appLoadingOverlay"' in html
-    assert 'aria-labelledby="appLoadingTitle"' in html
-    assert 'aria-describedby="appLoadingDescription"' in html
-    assert 'tabindex="-1"' in html
-    assert 'id="appLoadingTitle"' in html
-    # Sans attribut open, le navigateur masque la modale sans JavaScript.
-    dialog_tag = re.search(r'<dialog\b[^>]*>', html).group(0)
-    assert ' open' not in dialog_tag
+    assert html.count('id="appLoading"') == 1
+    # Plus aucune modale : la barre fait tout l'indicateur visuel.
+    assert '<dialog' not in html
+    assert 'app-loading-overlay' not in html
+    bar = re.search(r'<div id="appLoading"[^>]*>', html).group(0)
+    assert 'role="progressbar"' in bar
+    assert 'aria-label="Chargement en cours"' in bar
+    # Masquée sans JavaScript, et sans aucune donnée à annoncer.
+    assert ' hidden' in bar
+    # La barre vit dans la navbar : elle suit donc sa hauteur réelle.
+    navbar = html.index('<nav class="navbar">')
+    assert html.index('id="appLoading"') > navbar
+    assert html.index('</nav>', navbar) > html.index('id="appLoading"')
 
 
-def test_voile_sombre_blocage_et_liberation_sont_configures():
+def test_barre_progressive_non_bloquante_et_pas_de_voile():
     css = (ROOT / 'static/loading.css').read_text(encoding='utf-8')
     js = (ROOT / 'static/loading.js').read_text(encoding='utf-8')
-    assert '.app-loading-overlay::backdrop' in css
-    assert 'rgb(8 15 28 / .68)' in css
-    assert 'overflow: hidden !important' in css
-    assert 'touch-action: none' in css
-    assert 'overlay.showModal()' in js
-    assert 'overlay.close()' in js
-    assert "overlay.addEventListener('cancel'" in js
-    assert 'capture: true, passive: false' in js
+    # Positionnée sous la navbar, sans valeur de hauteur codée en dur.
+    assert 'inset: 100% 0 auto 0' in css
+    assert 'pointer-events: none' in css
+    # Aucune modale, aucun verrou de défilement, aucun blocage d'événements.
+    assert '.app-loading-overlay' not in css
+    assert '::backdrop' not in css
+    assert 'overflow: hidden !important' not in css
+    assert 'showModal' not in js
+    assert 'blockInteraction' not in js
+    assert "capture: true, passive: false" not in js
+    # La libération reste immédiate et le garde-fou de navigation subsiste.
+    assert 'bar.hidden = barTokens.size === 0' in js
+    assert 'NAVIGATION_TIMEOUT' in js and '30000' in js
 
 
-def test_les_fragments_ajax_n_ajoutent_pas_de_deuxieme_voile(admin_client):
+def test_attente_dans_le_bouton_comme_sur_la_connexion():
+    css = (ROOT / 'static/loading.css').read_text(encoding='utf-8')
+    js = (ROOT / 'static/loading.js').read_text(encoding='utf-8')
+    assert '.app-loading-spinner' in css
+    assert '@keyframes app-loading-spin' in css
+    assert 'aria-busy' in js
+    assert "classList.add('app-loading-spinner')" in js
+    # Le bouton déclencheur reçoit l'attente, la barre reste éteinte.
+    assert 'startNavigation({button})' in js
+    login = (ROOT / 'templates/login.html').read_text(encoding='utf-8')
+    register = (ROOT / 'templates/register.html').read_text(encoding='utf-8')
+    # Les boutons qui gèrent déjà leur propre spinner sont explicitement exclus.
+    assert 'data-loading-self' in login and 'data-loading-self' in register
+    assert 'data-loading-self' in js
+
+
+def test_appelants_explicites_designent_leur_bouton():
+    base = (ROOT / 'templates/base.html').read_text(encoding='utf-8')
+    assert 'window.AppLoading.start({button: btn})' in base
+    # Plus de libellé remplacé à la main : le spinner du bouton suffit.
+    assert "btn.textContent = 'Enregistrement…'" not in base
+    instantane = (ROOT / 'static/instantane.js').read_text(encoding='utf-8')
+    assert 'window.AppLoading.start({button: trigger})' in instantane
+    assert '{body: data, button}' in instantane
+    panel = (ROOT / 'static/activity-panel.js').read_text(encoding='utf-8')
+    assert 'window.AppLoading.start({button})' in panel
+
+
+def test_les_fragments_ajax_n_ajoutent_pas_de_deuxieme_indicateur(admin_client):
     for url in ('/departements/add?modal=1', '/notifications?panel=1'):
         response = admin_client.get(url)
         assert response.status_code == 200
-        assert b'id="appLoadingOverlay"' not in response.data
+        assert b'id="appLoading"' not in response.data
