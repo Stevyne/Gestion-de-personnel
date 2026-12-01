@@ -1,31 +1,119 @@
 (() => {
     'use strict';
 
-    // Indicateur global non bloquant :
+    // Indicateur global :
     //  - une barre progressive fine, collée sous la barre de navigation ;
     //  - un spinner DANS le bouton quand c'est lui qui déclenche l'action,
-    //    exactement comme le bouton de connexion (#loginSubmit).
-    // Aucune modale, aucun vol de focus, aucun blocage des interactions : la
-    // page reste utilisable pendant l'attente.
+    //    exactement comme le bouton de connexion (#loginSubmit) ;
+    //  - toutes les interactions de la page sont bloquées pendant l'attente
+    //    (couche transparente + `inert` + interception en capture).
     const bar = document.getElementById('appLoading');
     const status = document.getElementById('appLoadingStatus');
+    const blocker = document.getElementById('appLoadingBlocker');
     if (!bar || !status) return;
 
     const NAVIGATION_TIMEOUT = 30000;
     const ANNOUNCEMENT = 'Chargement en cours…';
     const SELF_MANAGED = 'data-loading-self';
 
-    // Deux familles de jetons : ceux qui allument la barre et ceux qui
-    // allument un bouton. La barre reste visible tant qu'il en reste un.
+    // Trois familles de jetons : ceux qui allument la barre, ceux qui allument
+    // un bouton et ceux dont l'attente est déjà visible ailleurs. Toutes
+    // bloquent la page ; la barre reste visible tant qu'il en reste une.
     const barTokens = new Set();
+    // Attentes déjà affichées ailleurs (bouton de connexion, inscription) : on
+    // ne les redessine pas, mais elles bloquent la page comme les autres.
+    const silentTokens = new Set();
     const buttons = new Map(); // bouton -> {tokens: Set, disabled: boolean, spinner: Element}
     let navigationDone = null;
     let navigationTimer = null;
+    let locked = false;
+    let previousFocus = null;
+    let inerted = [];
+
+    function busy() {
+        return barTokens.size > 0 || silentTokens.size > 0 || buttons.size > 0;
+    }
 
     function sync() {
         bar.hidden = barTokens.size === 0;
-        const text = (barTokens.size || buttons.size) ? ANNOUNCEMENT : '';
+        const text = busy() ? ANNOUNCEMENT : '';
         if (status.textContent !== text) status.textContent = text;
+        if (busy()) block();
+        else unblock();
+    }
+
+    function usable(target) {
+        return target && target !== document.body && target !== document.documentElement
+            && target.isConnected && !target.disabled && !target.closest('[inert]')
+            && !(blocker && blocker.contains(target)) && target.getClientRects().length > 0;
+    }
+
+    function restoreFocus() {
+        const surface = document.querySelector('#formModal.show')
+            || document.querySelector('#genericConfirmModal.show, #deleteModal.show')
+            || document.querySelector('.activity-panel-layer.is-open .activity-panel');
+        let target = usable(previousFocus) ? previousFocus : null;
+        if (surface && (!target || !surface.contains(target))) {
+            const fields = 'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
+            target = Array.from(surface.querySelectorAll(fields)).find(usable)
+                || Array.from(surface.querySelectorAll('button:not([disabled]), a[href]')).find(usable);
+        }
+        if (!surface) {
+            // Le script de connexion a pu demander ce focus alors que le
+            // document était encore inerte pendant son chargement initial.
+            target = document.querySelector('input[type="password"][aria-invalid="true"]')
+                || target || document.querySelector('[autofocus]');
+        }
+        if (usable(target) && document.activeElement !== target) target.focus({preventScroll: true});
+        previousFocus = null;
+    }
+
+    // La page entière devient inerte : la barre et l'annonce vocale restent
+    // les seuls éléments actifs, et restent visibles.
+    function inertTargets() {
+        return Array.from(document.body.children).filter(node =>
+            node !== status && node !== blocker
+            && !['SCRIPT', 'STYLE', 'LINK', 'TEMPLATE'].includes(node.tagName));
+    }
+
+    function block() {
+        if (locked) return;
+        previousFocus = document.activeElement;
+        locked = true;
+        document.documentElement.classList.add('app-loading-active');
+        document.body.classList.add('app-loading-active');
+        if (blocker) blocker.hidden = false;
+        // On mémorise l'état d'origine : une zone déjà inerte (navbar d'un
+        // instantané purgé) doit le rester après la libération.
+        inerted = inertTargets().map(node => ({node, wasInert: node.inert === true || node.hasAttribute('inert')}));
+        for (const {node} of inerted) node.inert = true;
+    }
+
+    function unblock() {
+        if (!locked) return;
+        locked = false;
+        document.documentElement.classList.remove('app-loading-active');
+        document.body.classList.remove('app-loading-active');
+        if (blocker) blocker.hidden = true;
+        for (const {node, wasInert} of inerted) if (!wasInert) node.inert = false;
+        inerted = [];
+        restoreFocus();
+    }
+
+    // Filet de sécurité : `inert` ne couvre pas les anciens navigateurs, et la
+    // couche transparente ne suffit pas au clavier ni à la molette.
+    function blockInteraction(event) {
+        if (!locked) return;
+        if (event.type.startsWith('key')) {
+            // Les raccourcis du navigateur (recharger, retour…) restent
+            // utilisables, mais aucun raccourci de la page ne reçoit l'événement.
+            if (!event.ctrlKey && !event.metaKey && !event.altKey && !/^F\d+$/.test(event.key)) {
+                event.preventDefault();
+            }
+        } else if (event.type !== 'touchmove' || event.touches.length < 2) {
+            event.preventDefault();
+        }
+        event.stopImmediatePropagation();
     }
 
     function element(value) {
@@ -40,11 +128,11 @@
             && control.closest('[' + SELF_MANAGED + ']'));
     }
 
-    // Accepte start(), start(bouton) et start({button}).
+    // Accepte start(), start(bouton), start({button}) et start({silent}).
     function optionButton(options) {
         if (!options || typeof options !== 'object') return null;
         const candidate = element(options) ? options : options.button;
-        return element(candidate) && !selfManaged(candidate) ? candidate : null;
+        return element(candidate) ? candidate : null;
     }
 
     function beginButton(button, token) {
@@ -88,13 +176,18 @@
     // durée minimale : la barre suit exactement les opérations en cours.
     function start(options) {
         const token = {};
-        const button = optionButton(options);
+        const candidate = optionButton(options);
+        // Un bouton qui gère son propre spinner (connexion, inscription) bloque
+        // la page sans qu'on ajoute un second indicateur dedans.
+        const button = candidate && !selfManaged(candidate) ? candidate : null;
+        const silent = !button && Boolean(candidate || (options && options.silent));
         if (button) beginButton(button, token);
+        else if (silent) silentTokens.add(token);
         else barTokens.add(token);
         sync();
         return () => {
             if (button) endButton(button, token);
-            else if (!barTokens.delete(token)) return;
+            else if (!(silent ? silentTokens.delete(token) : barTokens.delete(token))) return;
             sync();
         };
     }
@@ -131,6 +224,7 @@
 
     function reset() {
         barTokens.clear();
+        silentTokens.clear();
         window.clearTimeout(navigationTimer);
         navigationTimer = null;
         navigationDone = null;
@@ -156,6 +250,12 @@
             return null;
         }
     }
+
+    ['click', 'dblclick', 'pointerdown', 'pointerup', 'mousedown', 'mouseup',
+     'touchstart', 'touchend', 'contextmenu', 'dragstart', 'dragover', 'drop',
+     'submit', 'keydown', 'keyup', 'keypress', 'wheel', 'touchmove'].forEach(type => {
+        window.addEventListener(type, blockInteraction, {capture: true, passive: false});
+    });
 
     // La capture voit aussi les liens du tiroir mobile (stopPropagation).
     // La tâche différée laisse les handlers terminer : un preventDefault
@@ -184,8 +284,6 @@
         window.setTimeout(() => {
             if (event.defaultPrevented || form.closest('[data-no-loading]')
                 || button?.closest('[data-no-loading]')) return;
-            // Le bouton gère déjà son propre indicateur (connexion, inscription).
-            if (selfManaged(button)) return;
             const target = button?.getAttribute('formtarget') ?? form.getAttribute('target');
             const method = button?.getAttribute('formmethod') || form.getAttribute('method') || 'get';
             const action = button?.getAttribute('formaction') || form.getAttribute('action') || window.location.href;

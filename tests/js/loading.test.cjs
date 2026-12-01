@@ -15,10 +15,10 @@ function setup({readyState = 'complete'} = {}) {
     const navigations = [];
     const document = {readyState, baseURI: 'https://rh.example/accueil'};
 
-    function element(attrs = {}) {
+    function element(attrs = {}, tagName = 'DIV') {
         const classes = new Set();
         const el = {
-            isConnected: true, disabled: false, hidden: false, parentNode: null,
+            isConnected: true, disabled: false, hidden: false, parentNode: null, tagName,
             children: [], attributes: attrs,
             get firstChild() { return el.children[0] ?? null; },
             getAttribute: name => attrs[name] ?? null,
@@ -59,11 +59,15 @@ function setup({readyState = 'complete'} = {}) {
     document.body = element();
     document.documentElement = element();
     document.activeElement = document.body;
-    document.createElement = () => element();
+    document.createElement = tag => element({}, String(tag).toUpperCase());
+    const main = element();
     const bar = element();
     bar.hidden = true;
+    const blocker = element();
+    blocker.hidden = true;
     const status = {textContent: ''};
-    document.getElementById = id => ({appLoading: bar, appLoadingStatus: status})[id];
+    document.body.children = [main, status, blocker];
+    document.getElementById = id => ({appLoading: bar, appLoadingStatus: status, appLoadingBlocker: blocker})[id];
     document.querySelector = () => null;
     document.addEventListener = (name, listener) => {docEvents[name] = listener;};
     const location = new URL(document.baseURI);
@@ -110,21 +114,23 @@ function setup({readyState = 'complete'} = {}) {
         return e;
     }
 
-    return {api: window.AppLoading, document, bar, status, advance, click, submit, winEvents, navigations, element, event};
+    return {api: window.AppLoading, document, bar, blocker, main, status, advance, click, submit,
+        winEvents, navigations, element, event};
 }
 
 function spinnerOf(button) {
     return button.children.find(child => child.classes?.has('app-loading-spinner')) || null;
 }
 
-test('start() allume la barre sous la navbar sans bloquer la page', () => {
+test('start() allume la barre sous la navbar et bloque la page', () => {
     const h = setup();
     h.api.start();
     assert.equal(h.bar.hidden, false);
     assert.equal(h.status.textContent, 'Chargement en cours…');
-    // Aucun voile, aucun vol de focus, aucune classe de verrouillage.
-    assert.equal(h.document.activeElement, h.document.body);
-    assert.equal(h.document.body.classes.size, 0);
+    // Aucune modale, mais la page est bien figée.
+    assert.equal(h.blocker.hidden, false);
+    assert.equal(h.main.inert, true);
+    assert.equal(h.document.body.classes.has('app-loading-active'), true);
 });
 
 test('la dernière fin éteint immédiatement la barre, même avant 120 ms', () => {
@@ -192,15 +198,17 @@ test('deux opérations sur le même bouton ne posent qu’un seul spinner', () =
     assert.equal(spinnerOf(button), null);
 });
 
-test('un bouton qui gère lui-même son attente est laissé tranquille', () => {
+test('un bouton qui gère lui-même son attente bloque sans second indicateur', () => {
     const h = setup();
     const button = h.element({'data-loading-self': ''});
     const done = h.api.start({button});
     assert.equal(spinnerOf(button), null);
     assert.equal(button.disabled, false);
-    assert.equal(h.bar.hidden, false, 'repli sur la barre globale');
+    assert.equal(h.bar.hidden, true, 'pas de barre : le bouton porte déjà l’attente');
+    assert.equal(h.blocker.hidden, false, 'la page est bloquée quand même');
+    assert.equal(h.main.inert, true);
     done();
-    assert.equal(h.bar.hidden, true);
+    assert.equal(h.blocker.hidden, true);
 });
 
 test('soumission native : le spinner va dans le bouton submitter', () => {
@@ -226,6 +234,7 @@ test('soumission sans submitter ou auto-gérée : barre ou rien', () => {
     self.advance(500);
     assert.equal(self.bar.hidden, true, 'le bouton de connexion gère son propre spinner');
     assert.equal(spinnerOf(e.submitter), null);
+    assert.equal(self.blocker.hidden, false, 'la page est bloquée pendant la connexion');
 });
 
 test('soumissions exclues : dialog, nouvel onglet, externe, annulée, data-no-loading', () => {
@@ -273,16 +282,91 @@ test('ancres, téléchargements, exports et liens externes restent silencieux', 
     }
 });
 
-test('l’interface n’est jamais bloquée pendant le chargement', () => {
+test('les interactions sont bloquées pendant le chargement', () => {
     const h = setup();
     h.api.start();
-    for (const type of ['click', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'submit']) {
+    assert.equal(h.blocker.hidden, false);
+    assert.equal(h.main.inert, true);
+    assert.equal(h.document.body.classes.has('app-loading-active'), true);
+    assert.equal(h.document.documentElement.classes.has('app-loading-active'), true);
+    for (const type of ['click', 'dblclick', 'pointerdown', 'pointerup', 'mousedown', 'mouseup',
+        'touchstart', 'touchend', 'contextmenu', 'dragstart', 'dragover', 'drop', 'submit',
+        'keydown', 'keyup', 'keypress', 'wheel', 'touchmove']) {
         const e = h.event(type, {key: 'Escape', touches: [{}]});
-        h.winEvents[type]?.(e);
-        assert.equal(e.defaultPrevented, false, type);
-        assert.equal(e.stopped, false, type);
+        h.winEvents[type](e);
+        assert.equal(e.defaultPrevented, true, type);
+        assert.equal(e.stopped, true, type);
     }
-    assert.equal(h.document.documentElement.classes.has('app-loading-active'), false);
+});
+
+test('un clic déclenché pendant le chargement n’atteint jamais la page', () => {
+    const h = setup();
+    h.api.start();
+    const e = h.click({href: '/autre-page'});
+    assert.equal(e.stopped, true);
+});
+
+test('les raccourcis du navigateur restent possibles, pas ceux de la page', () => {
+    const h = setup();
+    h.api.start();
+    for (const data of [{key: 'r', ctrlKey: true}, {key: 'ArrowLeft', altKey: true}, {key: 'F5'}]) {
+        const e = h.event('keydown', data);
+        h.winEvents.keydown(e);
+        assert.equal(e.defaultPrevented, false, data.key);
+        assert.equal(e.stopped, true, data.key);
+    }
+});
+
+test('la libération rend la page interactive et le focus revient', () => {
+    const h = setup();
+    const input = h.element();
+    h.document.activeElement = input;
+    const done = h.api.start();
+    h.document.activeElement = h.document.body;
+    done();
+    assert.equal(h.blocker.hidden, true);
+    assert.equal(h.main.inert, false);
+    assert.equal(h.document.body.classes.has('app-loading-active'), false);
+    assert.equal(h.document.activeElement, input);
+    const e = h.event('click');
+    h.winEvents.click(e);
+    assert.equal(e.defaultPrevented, false);
+    assert.equal(e.stopped, false);
+});
+
+test('une zone déjà inerte le reste après la libération', () => {
+    const h = setup();
+    const shell = h.element();
+    shell.inert = true;
+    h.document.body.children.push(shell);
+    const done = h.api.start();
+    assert.equal(shell.inert, true);
+    done();
+    assert.equal(shell.inert, true, 'la navbar purgée reste inerte');
+    assert.equal(h.main.inert, false);
+});
+
+test('une opération dans un bouton bloque aussi la page, sans afficher la barre', () => {
+    const h = setup();
+    const button = h.element();
+    const done = h.api.start({button});
+    assert.equal(h.blocker.hidden, false);
+    assert.equal(h.main.inert, true);
+    assert.equal(h.bar.hidden, true);
+    done();
+    assert.equal(h.blocker.hidden, true);
+    assert.equal(h.main.inert, false);
+});
+
+test('le garde-fou de navigation ne relâche pas une opération en cours', () => {
+    const h = setup();
+    h.click({href: '/employes'});
+    h.advance(0);
+    const done = h.api.start();
+    h.advance(31000);
+    assert.equal(h.blocker.hidden, false);
+    done();
+    assert.equal(h.blocker.hidden, true);
 });
 
 test('un bouton de formulaire dans une carte-lien ne déclenche pas la barre', () => {
@@ -315,6 +399,14 @@ test('navigate() peut loger l’attente dans un bouton', () => {
     h.api.navigate('/employes', {button});
     assert.ok(spinnerOf(button));
     assert.equal(h.bar.hidden, true);
+});
+
+test('pageshow remet tout à zéro, y compris les attentes silencieuses', () => {
+    const h = setup();
+    h.api.start({silent: true});
+    assert.equal(h.blocker.hidden, false);
+    h.winEvents.pageshow();
+    assert.equal(h.blocker.hidden, true, 'aucune attente silencieuse oubliée');
 });
 
 test('pageshow remet tout à zéro, y compris les spinners de bouton', () => {

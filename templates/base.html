@@ -195,12 +195,16 @@
 </head>
 <body class="{% block body_class %}{% endblock %}">
     {{ icon_bank() }}
-    {# Indicateur global : plus de modale bloquante. Une barre progressive fine
-       s'affiche sous la barre de navigation (voir #appLoading, plus bas dans
-       .navbar) ; quand c'est un bouton qui déclenche le chargement, l'attente
-       s'affiche dans ce bouton (voir static/loading.js). #}
+    {# Indicateur global : une barre progressive fine s'affiche sous la barre de
+       navigation (voir #appLoading, plus bas dans .navbar) ; quand c'est un
+       bouton qui déclenche le chargement, l'attente s'affiche dans ce bouton.
+       Pendant toute opération, les interactions sont bloquées (voir
+       static/loading.js et #appLoadingBlocker). #}
     <span id="appLoadingStatus" class="app-loading-status" role="status"
           aria-live="polite" aria-atomic="true"></span>
+    {# Couche transparente : elle capte tous les clics/touchers pendant un
+       chargement. Transparente, elle laisse voir la barre de progression. #}
+    <div id="appLoadingBlocker" class="app-loading-blocker" aria-hidden="true" hidden></div>
 {% macro pagination(endpoint, base_qs, pg, page_items) %}
 {% if pg and pg.pages > 1 %}
 <nav style="display:flex;gap:6px;justify-content:center;align-items:center;flex-wrap:wrap;margin:20px 0 6px;">

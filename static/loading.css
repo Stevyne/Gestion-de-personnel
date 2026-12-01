@@ -1,12 +1,36 @@
 /* ============================================================
    Indicateur de chargement global — barre progressive sous la navbar
    ------------------------------------------------------------
-   Plus de modale ni de voile : la page reste interactive pendant
-   l'attente. Le placement de la barre est assuré par .app-loading,
-   enfant de .navbar (position: absolute ; top: 100%), donc elle suit
-   exactement la hauteur réelle de la navigation, à tous les paliers
-   responsive, sans valeur magique.
+   Pas de modale : une barre fine collée sous la navigation (enfant de
+   .navbar, position: absolute ; top: 100%, donc elle suit exactement la
+   hauteur réelle de la navigation à tous les paliers responsive), et
+   l'attente dans le bouton déclencheur.
+   Pendant le chargement, la page est bloquée : couche transparente,
+   sous-arbre `inert` et interception des événements en capture.
    ============================================================ */
+
+/* ---------- 0. Blocage des interactions ---------- */
+/* Le défilement est gelé comme avec l'ancienne modale : html et body. */
+html.app-loading-active,
+body.app-loading-active {
+    overflow: hidden !important;
+    overscroll-behavior: none;
+}
+
+.app-loading-blocker {
+    position: fixed;
+    inset: 0;
+    z-index: 6000;             /* au-dessus des modales (1250) et panneaux (5000) */
+    display: block;
+    cursor: progress;
+    background: transparent;   /* laisse voir la barre et la page figée */
+    overscroll-behavior: none;
+    touch-action: none;
+}
+
+.app-loading-blocker[hidden] {
+    display: none;
+}
 
 /* ---------- 1. Barre progressive ---------- */
 .app-loading {
@@ -133,7 +157,13 @@
 @media print {
     .app-loading,
     .app-loading-status,
+    .app-loading-blocker,
     .app-loading-button > .app-loading-spinner {
         display: none !important;
+    }
+
+    html.app-loading-active,
+    body.app-loading-active {
+        overflow: visible !important;
     }
 }

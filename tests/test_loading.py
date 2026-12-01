@@ -104,24 +104,62 @@ def test_indicateur_unique_barre_sous_la_navbar_et_sans_modal(client):
     navbar = html.index('<nav class="navbar">')
     assert html.index('id="appLoading"') > navbar
     assert html.index('</nav>', navbar) > html.index('id="appLoading"')
+    # Une seule couche de blocage, masquée par défaut, invisible pour les lecteurs d'écran.
+    assert html.count('id="appLoadingBlocker"') == 1
+    blocker = re.search(r'<div id="appLoadingBlocker"[^>]*>', html).group(0)
+    assert 'aria-hidden="true"' in blocker
+    assert ' hidden' in blocker
 
 
-def test_barre_progressive_non_bloquante_et_pas_de_voile():
+def test_barre_progressive_sous_la_navbar_et_blocage_sans_modale():
     css = (ROOT / 'static/loading.css').read_text(encoding='utf-8')
     js = (ROOT / 'static/loading.js').read_text(encoding='utf-8')
-    # Positionnée sous la navbar, sans valeur de hauteur codée en dur.
+    # Barre positionnée sous la navbar, sans valeur de hauteur codée en dur.
     assert 'inset: 100% 0 auto 0' in css
     assert 'pointer-events: none' in css
-    # Aucune modale, aucun verrou de défilement, aucun blocage d'événements.
+    # Blocage : couche transparente au-dessus de tout, défilement gelé,
+    # sous-arbre rendu inerte.
+    assert '.app-loading-blocker' in css
+    assert 'z-index: 6000' in css
+    assert 'cursor: progress' in css
+    assert 'overflow: hidden !important' in css
+    assert 'touch-action: none' in css
+    assert 'blocker.hidden = false' in js
+    assert 'node.inert = true' in js
+    assert 'node.inert = false' in js
+    assert 'app-loading-active' in js
+    # Toujours aucune modale native.
     assert '.app-loading-overlay' not in css
     assert '::backdrop' not in css
-    assert 'overflow: hidden !important' not in css
     assert 'showModal' not in js
-    assert 'blockInteraction' not in js
-    assert "capture: true, passive: false" not in js
-    # La libération reste immédiate et le garde-fou de navigation subsiste.
-    assert 'bar.hidden = barTokens.size === 0' in js
+    # Le garde-fou de navigation subsiste.
     assert 'NAVIGATION_TIMEOUT' in js and '30000' in js
+
+
+def test_interactions_interceptees_en_capture_et_raccourcis_preserves():
+    js = (ROOT / 'static/loading.js').read_text(encoding='utf-8')
+    assert 'function blockInteraction(event)' in js
+    assert "capture: true, passive: false" in js
+    assert 'event.stopImmediatePropagation()' in js
+    for type in ('click', 'wheel', 'touchmove', 'keydown', 'submit'):
+        assert "'" + type + "'" in js, type
+    # Les raccourcis du navigateur (Ctrl/Meta/Alt, touches de fonction) restent permis.
+    assert '!event.ctrlKey && !event.metaKey && !event.altKey' in js
+    assert '/^F\\d+$/' in js
+    # Les deux familles d'attente déclenchent le blocage commun.
+    assert 'if (busy()) block();' in js
+    assert 'else unblock();' in js
+
+
+def test_le_focus_est_restaure_apres_la_liberation():
+    js = (ROOT / 'static/loading.js').read_text(encoding='utf-8')
+    assert 'function restoreFocus()' in js
+    assert 'previousFocus' in js
+    assert "target.focus({preventScroll: true})" in js
+    # Les surfaces ouvertes (popup, confirmation, panneau) retrouvent un focus utile.
+    assert '#formModal.show' in js
+    assert '#genericConfirmModal.show, #deleteModal.show' in js
+    assert 'input[type="password"][aria-invalid="true"]' in js
 
 
 def test_attente_dans_le_bouton_comme_sur_la_connexion():
@@ -135,9 +173,12 @@ def test_attente_dans_le_bouton_comme_sur_la_connexion():
     assert 'startNavigation({button})' in js
     login = (ROOT / 'templates/login.html').read_text(encoding='utf-8')
     register = (ROOT / 'templates/register.html').read_text(encoding='utf-8')
-    # Les boutons qui gèrent déjà leur propre spinner sont explicitement exclus.
+    # Les boutons qui gèrent déjà leur propre spinner ne reçoivent pas de second
+    # indicateur, mais leur soumission bloque quand même la page.
     assert 'data-loading-self' in login and 'data-loading-self' in register
     assert 'data-loading-self' in js
+    assert 'silentTokens' in js
+    assert 'startNavigation({button})' in js
 
 
 def test_appelants_explicites_designent_leur_bouton():
@@ -157,3 +198,4 @@ def test_les_fragments_ajax_n_ajoutent_pas_de_deuxieme_indicateur(admin_client):
         response = admin_client.get(url)
         assert response.status_code == 200
         assert b'id="appLoading"' not in response.data
+        assert b'id="appLoadingBlocker"' not in response.data
